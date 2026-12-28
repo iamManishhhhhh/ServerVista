@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ServerVista — Local Telemetry</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+    <script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <svg class="brand-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <rect x="2" y="3" width="20" height="7" rx="1.5"></rect>
+                    <rect x="2" y="14" width="20" height="7" rx="1.5"></rect>
+                    <circle cx="6" cy="6.5" r="1"></circle>
+                    <circle cx="6" cy="17.5" r="1"></circle>
+                </svg>
+                <span class="brand-name">ServerVista</span>
+                <span class="brand-env">local</span>
+            </div>
+
+            <div class="topbar-right">
+                <span class="last-sync" id="last-updated">Syncing...</span>
+                <div class="live-badge" id="live-indicator" role="status" aria-live="polite">
+                    <span class="pulse-dot" aria-hidden="true"></span>
+                    <span id="live-text">Connecting</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- Toolbar -->
+        <section class="toolbar" aria-label="Server controls">
+            <div class="toolbar-left">
+                <div class="field">
+                    <label for="server-select">Host</label>
+                    <select id="server-select" aria-label="Select server">
+                        {% for server in servers %}
+                        <option value="{{ server.id }}">{{ server.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="scenario-select">Profile</label>
+                    <select id="scenario-select" aria-label="Select simulation scenario">
+                        <option value="Normal">Normal</option>
+                        <option value="High CPU">High CPU</option>
+                        <option value="Memory pressure">Memory pressure</option>
+                        <option value="Slow responses">Slow responses</option>
+                        <option value="Recovery">Recovery</option>
+                    </select>
+                </div>
+
+                <p class="scenario-note" id="scenario-description">Healthy baseline operation.</p>
+            </div>
+
+            <div class="toolbar-right">
+                <div class="segmented" role="group" aria-label="History time range">
+                    <button type="button" class="range-btn active" data-range="15m">15m</button>
+                    <button type="button" class="range-btn" data-range="1h">1h</button>
+                    <button type="button" class="range-btn" data-range="24h">24h</button>
+                </div>
+
+                <button type="button" id="restart-btn" class="btn-restart">
+                    Restart Host
+                </button>
+            </div>
+        </section>
+
+        <!-- Alert / Error Banner -->
+        <div id="status-banner" class="status-banner hidden" role="alert"></div>
+
+        <!-- Five Telemetry Tiles -->
+        <section class="metrics-grid" aria-label="Current server metrics">
+            <article class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-label">CPU Load</span>
+                    <span class="metric-tag" id="tag-cpu">--</span>
+                </div>
+                <p class="metric-value" id="metric-cpu">--%</p>
+            </article>
+
+            <article class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-label">Memory</span>
+                    <span class="metric-tag" id="tag-ram">--</span>
+                </div>
+                <p class="metric-value" id="metric-ram">--%</p>
+            </article>
+
+            <article class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-label">Disk Used</span>
+                    <span class="metric-tag neutral">Persistent</span>
+                </div>
+                <p class="metric-value" id="metric-storage">--%</p>
+                <div class="progress-track" role="progressbar" aria-label="Storage usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="storage-progress-track">
+                    <div class="progress-fill" id="storage-progress-fill"></div>
+                </div>
+            </article>
+
+            <article class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-label">Latency</span>
+                    <span class="metric-tag" id="tag-response">--</span>
+                </div>
+                <p class="metric-value" id="metric-response">-- ms</p>
+            </article>
+
+            <article class="metric-card">
+                <div class="metric-top">
+                    <span class="metric-label">Uptime</span>
+                    <span class="metric-tag neutral">Session</span>
+                </div>
+                <p class="metric-value metric-uptime" id="metric-uptime">--</p>
+            </article>
+        </section>
+
+        <!-- Time-Series Panels -->
+        <section class="charts-grid" aria-label="Historical performance charts">
+            <article class="chart-card">
+                <div class="chart-header">
+                    <div>
+                        <h2>CPU &amp; Memory</h2>
+                        <p class="chart-sub">Percentage utilization over selected window</p>
+                    </div>
+                    <div class="chart-keys">
+                        <span class="key-item"><i class="swatch swatch-cyan"></i>CPU</span>
+                        <span class="key-item"><i class="swatch swatch-purple"></i>RAM</span>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="cpu-ram-chart"></canvas>
+                </div>
+            </article>
+
+            <article class="chart-card">
+                <div class="chart-header">
+                    <div>
+                        <h2>Response Latency</h2>
+                        <p class="chart-sub">Simulated endpoint round-trip time (ms)</p>
+                    </div>
+                    <div class="chart-keys">
+                        <span class="key-item"><i class="swatch swatch-purple"></i>Latency</span>
+                    </div>
+                </div>
+                <div class="chart-wrapper">
+                    <canvas id="response-chart"></canvas>
+                </div>
+            </article>
+        </section>
+    </main>
+</body>
+</html>
