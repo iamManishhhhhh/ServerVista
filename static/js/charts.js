@@ -4,9 +4,26 @@
 
 let cpuRamChart = null;
 let responseChart = null;
+let chartLibraryAvailable = false;
 
-function formatChartTime(isoString) {
+function formatChartTime(isoString, range) {
     const date = new Date(isoString);
+    if (range === "24h") {
+        return date.toLocaleString([], {
+            month: "short",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+        });
+    }
+    if (range === "1h") {
+        return date.toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+        });
+    }
     return date.toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
@@ -36,7 +53,7 @@ function buildCommonOptions(suggestedMax = null) {
         scales: {
             x: {
                 ticks: {
-                    color: "#64748b",
+                    color: "#94a3b8",
                     maxTicksLimit: 6,
                     font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
                 },
@@ -47,7 +64,7 @@ function buildCommonOptions(suggestedMax = null) {
                 beginAtZero: true,
                 suggestedMax: suggestedMax,
                 ticks: {
-                    color: "#64748b",
+                    color: "#94a3b8",
                     font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
                 },
                 grid: {
@@ -59,10 +76,25 @@ function buildCommonOptions(suggestedMax = null) {
     };
 }
 
+function showChartMessage(message) {
+    ["cpu-ram-empty", "response-empty"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) {
+            return;
+        }
+        el.textContent = message;
+        el.classList.remove("hidden");
+    });
+}
+
 function initCharts() {
     if (typeof Chart === "undefined") {
+        chartLibraryAvailable = false;
+        showChartMessage("Chart.js failed to load (offline or CDN blocked). Live metric cards remain active.");
         return;
     }
+
+    chartLibraryAvailable = true;
 
     const cpuRamCtx = document.getElementById("cpu-ram-chart").getContext("2d");
     cpuRamChart = new Chart(cpuRamCtx, {
@@ -79,6 +111,7 @@ function initCharts() {
                     tension: 0.2,
                     pointRadius: 0,
                     pointHoverRadius: 4,
+                    spanGaps: false,
                     fill: true,
                 },
                 {
@@ -90,6 +123,7 @@ function initCharts() {
                     tension: 0.2,
                     pointRadius: 0,
                     pointHoverRadius: 4,
+                    spanGaps: false,
                     fill: true,
                 },
             ],
@@ -112,6 +146,7 @@ function initCharts() {
                     tension: 0.2,
                     pointRadius: 0,
                     pointHoverRadius: 4,
+                    spanGaps: false,
                     fill: true,
                 },
             ],
@@ -120,23 +155,23 @@ function initCharts() {
     });
 }
 
-function updateCharts(readings) {
+function updateCharts(readings, range = "15m") {
+    if (!chartLibraryAvailable || !cpuRamChart || !responseChart) {
+        return;
+    }
+
     const cpuRamEmpty = document.getElementById("cpu-ram-empty");
     const responseEmpty = document.getElementById("response-empty");
     const hasEnoughHistory = readings.length >= 2;
 
-    if (cpuRamEmpty) {
-        cpuRamEmpty.classList.toggle("hidden", hasEnoughHistory);
-    }
-    if (responseEmpty) {
-        responseEmpty.classList.toggle("hidden", hasEnoughHistory);
-    }
-
-    if (!cpuRamChart || !responseChart) {
-        return;
+    if (!hasEnoughHistory) {
+        showChartMessage("Collecting real telemetry… History builds naturally every 5 seconds.");
+    } else {
+        if (cpuRamEmpty) cpuRamEmpty.classList.add("hidden");
+        if (responseEmpty) responseEmpty.classList.add("hidden");
     }
 
-    const labels = readings.map((item) => formatChartTime(item.timestamp));
+    const labels = readings.map((item) => formatChartTime(item.timestamp, range));
 
     cpuRamChart.data.labels = labels;
     cpuRamChart.data.datasets[0].data = readings.map((item) => item.cpu_percent);

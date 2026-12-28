@@ -6,15 +6,14 @@ It monitors the actual computer running ServerVista—no simulated numbers, no r
 
 ---
 
-## What ServerVista Monitors
+## Why ServerVista Exists
 
-- **CPU Usage (%)**: Live processor utilization measured via `psutil.cpu_percent(interval=0.1)`
-- **RAM Usage (% & GB)**: Actual memory utilization, used bytes, and total installed memory via `psutil.virtual_memory()`
-- **Disk Usage (% & GB)**: Actual local filesystem usage and capacity (`/` on macOS/Linux, `C:\` on Windows) via `psutil.disk_usage()`
-- **OS Uptime**: Time elapsed since the operating system last booted (`time.time() - psutil.boot_time()`)
-- **Application Response Time (ms)**: Measured elapsed time (`time.perf_counter()`) for a local Flask request to `GET /api/health`
+When learning full-stack development, it is easy to build dashboards backed by mock arrays. ServerVista bridges that gap by connecting a real OS telemetry collector (`psutil`) to a persistent SQLite time-series store, a Flask REST API, and a live polling frontend—all in a clean, readable codebase.
 
-If any metric cannot be read from the OS, ServerVista stores `NULL` and displays `N/A` rather than inventing a value.
+### Real-World Use Cases
+- Monitoring a local development machine, home lab, or Raspberry Pi
+- Watching CPU/RAM spikes while running builds, tests, or Docker containers
+- Exporting local performance history (`15m`, `1h`, `24h`) to CSV for analysis
 
 ---
 
@@ -22,11 +21,11 @@ If any metric cannot be read from the OS, ServerVista stores `NULL` and displays
 
 ```text
 ┌─────────────────────────┐
-│   Browser Dashboard     │  Polls /api/metrics & /api/history every 5s
+│   Browser Dashboard     │  Chained 5s polling (/api/metrics & /api/history)
 └───────────┬─────────────┘
             │ HTTP (JSON)
 ┌───────────▼─────────────┐
-│     Flask REST API      │  app.py (routes + /api/health timing)
+│     Flask REST API      │  app.py (routes + in-process /api/health timing)
 └─────┬─────────────┬─────┘
       │             │
       ▼             ▼
@@ -35,110 +34,152 @@ If any metric cannot be read from the OS, ServerVista stores `NULL` and displays
 └───────────┘ └───────────┘
 ```
 
-1. A single `MetricsCollector` daemon thread in `app.py` collects real metrics every **5 seconds** and writes them to `instance/servervista.db` with UTC timestamps.
-2. Multiple open browser tabs all read from the same SQLite table without triggering duplicate collections.
-3. Readings older than **24 hours** are pruned automatically (`RETENTION_HOURS = 24`), and chart responses are capped at **180 points** (`MAX_CHART_POINTS = 180`).
+1. A single `MetricsCollector` daemon thread collects real metrics every **5 seconds** (configurable via `SERVERVISTA_COLLECTION_INTERVAL`) and writes them to `instance/servervista.db` with UTC timestamps.
+2. All SQLite connections are explicitly closed after every query (`contextlib.closing`).
+3. `/api/metrics` checks the age of the latest reading and flags it as `Live`, `Stale` (collection stopped), or `Disconnected` (API unreachable).
+4. Retention cleanup runs periodically (every 60 ticks by default) to prune rows older than `24` hours (`SERVERVISTA_RETENTION_HOURS`), and `/api/history` uses SQLite `ROW_NUMBER()` sampling to cap chart payloads at `180` points.
 
 ---
 
-## Cross-Platform Compatibility
+## Technology Stack
 
-ServerVista runs on **macOS**, **Windows**, and **Linux** using `psutil` and `os.path.abspath(os.sep)` for root filesystem detection.
-
----
-
-## Installation & Setup
-
-1. **Navigate to the project directory**:
-   ```bash
-   cd ServerVista
-   ```
-
-2. **Create a virtual environment**:
-   ```bash
-   python3 -m venv .venv
-   ```
-
-3. **Activate the virtual environment**:
-   - **macOS / Linux**:
-     ```bash
-     source .venv/bin/activate
-     ```
-   - **Windows (PowerShell)**:
-     ```powershell
-     .venv\Scripts\Activate.ps1
-     ```
-
-4. **Install dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
+- **Backend**: Python 3.10+, Flask 3.x
+- **System Telemetry**: `psutil`
+- **Database**: SQLite (`instance/servervista.db`)
+- **Frontend**: HTML5, CSS3 (Dark Navy / Cyan / Purple), Vanilla JavaScript, Chart.js 4.x
 
 ---
 
-## Starting ServerVista
+## Installation & Startup
 
+### 1. Clone the repository
+```bash
+git clone https://github.com/iamManishhhhhh/ServerVista.git
+cd ServerVista
+```
+
+### 2. Create and activate a virtual environment
+- **macOS / Linux**:
+  ```bash
+  python3 -m venv .venv
+  source .venv/bin/activate
+  ```
+- **Windows (PowerShell)**:
+  ```powershell
+  python -m venv .venv
+  .venv\Scripts\Activate.ps1
+  ```
+
+### 3. Install dependencies
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Start ServerVista
 ```bash
 python app.py
 ```
 
 Open your browser to:
-
 ```text
 http://127.0.0.1:5001
 ```
-
 *(Defaults to port `5001` to avoid conflicting with macOS AirPlay Receiver on port `5000`. Override with `PORT=8000 python app.py`.)*
 
 ---
 
-## REST API Examples
+## API Endpoints & Example Responses
 
-- **Get machine hardware & OS metadata**:
-  ```bash
-  curl http://127.0.0.1:5001/api/system
+- **`GET /api/system`** — Machine hardware & OS metadata:
+  ```json
+  {
+    "hostname": "Manishs-MacBook.local",
+    "os": "Darwin",
+    "os_release": "27.4.0",
+    "architecture": "arm64",
+    "cpu_cores_logical": 10,
+    "cpu_cores_physical": 10,
+    "disk_mount": "/"
+  }
   ```
 
-- **Get latest live metrics**:
-  ```bash
-  curl http://127.0.0.1:5001/api/metrics
+- **`GET /api/metrics`** — Latest reading + freshness status (`live` or `stale`):
+  ```json
+  {
+    "age_seconds": 2.1,
+    "is_stale": false,
+    "status": "live",
+    "reading": {
+      "timestamp": "2026-12-28T18:00:00Z",
+      "hostname": "Manishs-MacBook.local",
+      "cpu_percent": 24.5,
+      "ram_percent": 62.1,
+      "ram_used_bytes": 10668400640,
+      "ram_total_bytes": 17179869184,
+      "disk_percent": 26.4,
+      "disk_used_bytes": 13844480000,
+      "disk_total_bytes": 245107195904,
+      "uptime_seconds": 10400,
+      "response_time_ms": 0.78
+    }
+  }
   ```
 
-- **Get historical readings (`15m`, `1h`, or `24h`)**:
-  ```bash
-  curl "http://127.0.0.1:5001/api/history?range=15m"
-  curl "http://127.0.0.1:5001/api/history?range=1h"
-  curl "http://127.0.0.1:5001/api/history?range=24h"
-  ```
-
-- **Application health check**:
-  ```bash
-  curl http://127.0.0.1:5001/api/health
-  ```
+- **`GET /api/history?range=15m|1h|24h`** — Ordered historical readings (capped at 180 points).
+- **`GET /api/history/export?range=15m|1h|24h`** — Download historical readings as CSV.
+- **`GET /api/health`** — Health check (`{"status": "ok"}`).
 
 ---
 
-## Running Automated Tests
+## Running Tests
 
 ```bash
 pytest -v
 ```
 
-Tests verify real metric ranges, unavailable-sensor `None` handling, collector `start()`/`stop()` lifecycle, API responses, `15m`/`1h`/`24h` history filtering, and SQLite persistence.
+Automated tests cover controlled-fixture collection, unavailable OS metrics (`None` handling), SQLite connection cleanup, collector lifecycle & duplicate prevention, fresh vs. stale detection, history filtering & downsampling, retention cleanup, and repeated polling.
 
 ---
 
-## Limitations
+## Docker Support
 
-- **Local machine only**: Monitors only the computer running ServerVista (no remote agent or SSH scraping).
-- **Application response time vs. network latency**: Measures local Flask request handling (`GET /api/health`), not external internet latency.
-- **History builds naturally**: On first launch, charts show an empty-state message until at least 2 real readings (10 seconds) are recorded.
-- **24-hour retention**: Readings older than 24 hours are automatically pruned to keep the SQLite database lightweight.
+Build the image (`.dockerignore` excludes `.venv/`, `.git/`, and local `instance/` files):
+
+```bash
+docker build -t servervista .
+```
+
+Run with persistent SQLite storage mounted to `/app/instance`:
+
+```bash
+docker run -d -p 5001:5001 -v servervista_data:/app/instance --name servervista servervista
+```
+
+### Container vs. Host Measurement Note
+Inside a Docker container, `psutil` reads the **container's** cgroup/namespace view (container CPU/memory limits, container overlay filesystem, and container/VM uptime) rather than the macOS/Windows host directly.
+
+---
+
+## Known Limitations
+
+- **Single-process collector**: Designed for `python app.py` or `gunicorn -w 1`. Multiple worker processes would each spawn an in-process collector.
+- **In-process response time**: `response_time_ms` uses `app.test_client().get("/api/health")`, which measures Flask routing and JSON serialization overhead rather than external network transit.
+- **Chart.js CDN**: Charts load Chart.js from jsDelivr CDN; if offline, the metric cards continue updating and a clear fallback message appears in the chart area.
+
+---
+
+## Future Roadmap
+
+- Per-core CPU utilization breakdown
+- Top resource-consuming processes table
+- Disk I/O and network throughput rates
+- Custom history date/time ranges
+- Configurable threshold alerts
 
 ---
 
 ## Troubleshooting
 
-- **`ModuleNotFoundError: No module named 'psutil'`**: Activate `.venv` and run `pip install -r requirements.txt`.
-- **Charts are blank**: Chart.js loads from jsDelivr CDN; ensure you have internet access or wait 10 seconds for at least 2 readings to be collected.
-- **Database migration note**: Upgrading from the earlier simulated version adds a new `system_readings` table to `instance/servervista.db` without deleting any existing tables.
+- **`ModuleNotFoundError: No module named 'psutil'`**: Ensure `.venv` is activated and run `pip install -r requirements.txt`.
+- **Dashboard shows `Stale`**: The background collector stopped or paused; restart `python app.py`.
+- **Charts show "Collecting real telemetry..."**: Wait ~10 seconds after first launch so at least 2 real readings exist.

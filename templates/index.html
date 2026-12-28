@@ -50,12 +50,13 @@
             </div>
 
             <div class="toolbar-right">
-                <span class="range-label">History</span>
-                <div class="segmented" role="group" aria-label="History time range">
-                    <button type="button" class="range-btn active" data-range="15m">15m</button>
-                    <button type="button" class="range-btn" data-range="1h">1h</button>
-                    <button type="button" class="range-btn" data-range="24h">24h</button>
+                <span class="range-label" id="range-group-label">History</span>
+                <div class="segmented" role="group" aria-labelledby="range-group-label">
+                    <button type="button" class="range-btn active" data-range="15m" aria-pressed="true">15m</button>
+                    <button type="button" class="range-btn" data-range="1h" aria-pressed="false">1h</button>
+                    <button type="button" class="range-btn" data-range="24h" aria-pressed="false">24h</button>
                 </div>
+                <button type="button" id="export-btn" class="btn-export" aria-label="Export selected history as CSV">Export CSV</button>
             </div>
         </section>
 

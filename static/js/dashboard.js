@@ -1,16 +1,19 @@
 /**
  * Dashboard controller for ServerVista (Real System Telemetry).
  *
- * Polls `/api/metrics` and `/api/history` every 5 seconds, updates live
- * metric cards and Chart.js graphs, and handles unavailable (null) values
- * cleanly with "N/A".
+ * Uses chained timeouts (never overlapping requests), AbortController timeouts,
+ * and request sequence numbers so stale or out-of-order responses never
+ * overwrite newer history selections.
  */
 
 const POLL_INTERVAL_MS = 5000;
+const REQUEST_TIMEOUT_MS = 4500;
 
 const state = {
     range: "15m",
     pollTimer: null,
+    requestSeq: 0,
+    activeController: null,
 };
 
 function formatBytesToGB(bytes) {
@@ -36,10 +39,15 @@ function formatUptime(totalSeconds) {
     return `${hours}h ${minutes}m ${secs}s`;
 }
 
-function setLiveStatus(isOnline, message) {
+function setStatusState(mode, message) {
     const badge = document.getElementById("live-indicator");
     const text = document.getElementById("live-text");
-    badge.classList.toggle("offline", !isOnline);
+    badge.classList.remove("offline", "stale");
+    if (mode === "stale") {
+        badge.classList.add("stale");
+    } else if (mode === "disconnected") {
+        badge.classList.add("offline");
+    }
     text.textContent = message;
 }
 
@@ -140,7 +148,7 @@ function renderMetrics(system, reading) {
         respSub.textContent = "Measurement unavailable";
     } else {
         respEl.textContent = `${reading.response_time_ms.toFixed(2)} ms`;
-        respSub.textContent = "Local Flask /api/health";
+        respSub.textContent = "In-process Flask /api/health";
     }
     setStatusTag("tag-response", reading.response_time_ms, 50, 200);
 
@@ -155,8 +163,8 @@ function renderMetrics(system, reading) {
     document.getElementById("last-updated").textContent = `Updated ${updatedTime}`;
 }
 
-async function fetchJson(url) {
-    const response = await fetch(url);
+async function fetchJsonWithTimeout(url, signal) {
+    const response = await fetch(url, { signal });
     const data = await response.json();
     if (!response.ok) {
         throw new Error(data.error || `Request failed (${response.status})`);
@@ -164,37 +172,91 @@ async function fetchJson(url) {
     return data;
 }
 
+function scheduleNextPoll() {
+    clearTimeout(state.pollTimer);
+    state.pollTimer = setTimeout(runPollCycle, POLL_INTERVAL_MS);
+}
+
 async function refreshDashboard() {
+    if (state.activeController) {
+        state.activeController.abort();
+    }
+
+    const controller = new AbortController();
+    state.activeController = controller;
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const seq = ++state.requestSeq;
+    const selectedRange = state.range;
+
     try {
         const [metricsData, historyData] = await Promise.all([
-            fetchJson("/api/metrics"),
-            fetchJson(`/api/history?range=${state.range}`),
+            fetchJsonWithTimeout("/api/metrics", controller.signal),
+            fetchJsonWithTimeout(`/api/history?range=${selectedRange}`, controller.signal),
         ]);
 
+        // Ignore responses that belong to an older superseded request.
+        if (seq !== state.requestSeq) {
+            return;
+        }
+
         renderMetrics(metricsData.system, metricsData.reading);
-        updateCharts(historyData.readings || []);
-        setLiveStatus(true, "Live • 5s");
-        showBanner("");
+        updateCharts(historyData.readings || [], selectedRange);
+
+        if (metricsData.is_stale) {
+            setStatusState("stale", "Stale");
+            showBanner(
+                `Telemetry collection appears paused (latest reading is ${Math.round(metricsData.age_seconds)}s old).`
+            );
+        } else {
+            setStatusState("live", "Live • 5s");
+            showBanner("");
+        }
     } catch (error) {
-        setLiveStatus(false, "Disconnected");
-        showBanner(`Cannot reach ServerVista API: ${error.message}. Retrying every 5s.`);
+        if (error.name === "AbortError" && seq !== state.requestSeq) {
+            return;
+        }
+        setStatusState("disconnected", "Disconnected");
+        const reason = error.name === "AbortError" ? "Request timed out" : error.message;
+        showBanner(`Cannot reach ServerVista API (${reason}). Retrying automatically.`);
+    } finally {
+        clearTimeout(timeoutId);
+        if (state.activeController === controller) {
+            state.activeController = null;
+        }
     }
+}
+
+async function runPollCycle() {
+    await refreshDashboard();
+    scheduleNextPoll();
 }
 
 function bindEvents() {
     document.querySelectorAll(".range-btn").forEach((button) => {
-        button.addEventListener("click", () => {
-            document.querySelectorAll(".range-btn").forEach((b) => b.classList.remove("active"));
+        button.addEventListener("click", async () => {
+            document.querySelectorAll(".range-btn").forEach((b) => {
+                b.classList.remove("active");
+                b.setAttribute("aria-pressed", "false");
+            });
             button.classList.add("active");
+            button.setAttribute("aria-pressed", "true");
             state.range = button.dataset.range;
-            refreshDashboard();
+            clearTimeout(state.pollTimer);
+            await refreshDashboard();
+            scheduleNextPoll();
         });
     });
+
+    const exportBtn = document.getElementById("export-btn");
+    if (exportBtn) {
+        exportBtn.addEventListener("click", () => {
+            window.location.href = `/api/history/export?range=${state.range}`;
+        });
+    }
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
     initCharts();
     bindEvents();
-    await refreshDashboard();
-    state.pollTimer = setInterval(refreshDashboard, POLL_INTERVAL_MS);
+    await runPollCycle();
 });

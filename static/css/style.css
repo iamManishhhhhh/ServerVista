@@ -5,7 +5,7 @@
     --border: #1e293b;
     --border-strong: #2d3b52;
     --text: #e2e8f0;
-    --text-dim: #7c8da6;
+    --text-dim: #94a3b8;
     --cyan: #22d3ee;
     --purple: #a855f7;
     --ok: #34d399;
@@ -105,13 +105,22 @@ body {
     background: var(--ok);
 }
 
-.live-badge.offline {
+.live-badge.stale {
     color: var(--warn);
     border-color: rgba(251, 191, 36, 0.4);
 }
 
-.live-badge.offline .pulse-dot {
+.live-badge.stale .pulse-dot {
     background: var(--warn);
+}
+
+.live-badge.offline {
+    color: var(--crit);
+    border-color: rgba(244, 63, 94, 0.45);
+}
+
+.live-badge.offline .pulse-dot {
+    background: var(--crit);
 }
 
 /* Main Container */
@@ -193,6 +202,23 @@ body {
 .range-btn.active {
     background: var(--surface-raised);
     color: var(--cyan);
+}
+
+.btn-export {
+    background: var(--bg);
+    color: var(--text-dim);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    padding: 0.35rem 0.65rem;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: border-color 0.12s ease, color 0.12s ease;
+}
+
+.btn-export:hover {
+    color: var(--cyan);
+    border-color: var(--cyan);
 }
 
 button:focus-visible {
