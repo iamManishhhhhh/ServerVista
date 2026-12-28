@@ -56,6 +56,9 @@ def init_db(
     with closing(get_connection(db_file)) as conn:
         with conn:
             conn.executescript(schema_sql)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(system_readings)")}
+            if "ram_available_bytes" not in columns:
+                conn.execute("ALTER TABLE system_readings ADD COLUMN ram_available_bytes INTEGER")
 
 
 def insert_reading(
@@ -71,10 +74,10 @@ def insert_reading(
                 """
                 INSERT INTO system_readings (
                     timestamp, hostname, cpu_percent,
-                    ram_percent, ram_used_bytes, ram_total_bytes,
+                    ram_percent, ram_used_bytes, ram_available_bytes, ram_total_bytes,
                     disk_percent, disk_used_bytes, disk_total_bytes,
                     uptime_seconds, response_time_ms
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """,
                 (
                     ts,
@@ -82,6 +85,7 @@ def insert_reading(
                     reading.get("cpu_percent"),
                     reading.get("ram_percent"),
                     reading.get("ram_used_bytes"),
+                    reading.get("ram_available_bytes"),
                     reading.get("ram_total_bytes"),
                     reading.get("disk_percent"),
                     reading.get("disk_used_bytes"),
@@ -94,7 +98,7 @@ def insert_reading(
         row = conn.execute(
             """
             SELECT id, timestamp, hostname, cpu_percent,
-                   ram_percent, ram_used_bytes, ram_total_bytes,
+                   ram_percent, ram_used_bytes, ram_available_bytes, ram_total_bytes,
                    disk_percent, disk_used_bytes, disk_total_bytes,
                    uptime_seconds, response_time_ms
             FROM system_readings WHERE id = ?;
@@ -110,7 +114,7 @@ def get_latest_reading(db_path: Path | str = DEFAULT_DB_PATH) -> dict | None:
         row = conn.execute(
             """
             SELECT id, timestamp, hostname, cpu_percent,
-                   ram_percent, ram_used_bytes, ram_total_bytes,
+                   ram_percent, ram_used_bytes, ram_available_bytes, ram_total_bytes,
                    disk_percent, disk_used_bytes, disk_total_bytes,
                    uptime_seconds, response_time_ms
             FROM system_readings
@@ -126,62 +130,59 @@ def get_history_readings(
     max_points: int = 180,
     db_path: Path | str = DEFAULT_DB_PATH,
 ) -> list[dict]:
-    """
-    Return ordered historical readings since `since_iso`, capped at `max_points`.
+    """Return evenly sampled readings, including both endpoints when possible."""
+    if isinstance(max_points, bool) or not isinstance(max_points, int) or max_points < 1:
+        raise ValueError("max_points must be a positive integer")
 
-    Uses SQLite `ROW_NUMBER()` sampling so large 24h histories are downsampled
-    inside SQLite without loading thousands of unused rows into Python memory.
-    Always preserves the first and last points in the window.
-    """
+    # One query gives a consistent count and ordering even while collection continues.
+    # Integer bucket transitions select exactly min(count, max_points) rows.
     with closing(get_connection(db_path)) as conn:
-        total_row = conn.execute(
-            "SELECT COUNT(*) AS cnt FROM system_readings WHERE timestamp >= ?;",
-            (since_iso,),
-        ).fetchone()
-        total = int(total_row["cnt"])
-
-        if total == 0:
-            return []
-
-        if total <= max_points or max_points < 2:
-            rows = conn.execute(
-                """
-                SELECT id, timestamp, hostname, cpu_percent,
-                       ram_percent, ram_used_bytes, ram_total_bytes,
-                       disk_percent, disk_used_bytes, disk_total_bytes,
-                       uptime_seconds, response_time_ms
-                FROM system_readings
-                WHERE timestamp >= ?
-                ORDER BY timestamp ASC, id ASC;
-                """,
-                (since_iso,),
-            ).fetchall()
-            return [dict(row) for row in rows]
-
-        step = max(1, (total - 1) // (max_points - 1))
         rows = conn.execute(
             """
             WITH numbered AS (
                 SELECT id, timestamp, hostname, cpu_percent,
-                       ram_percent, ram_used_bytes, ram_total_bytes,
+                       ram_percent, ram_used_bytes, ram_available_bytes, ram_total_bytes,
                        disk_percent, disk_used_bytes, disk_total_bytes,
                        uptime_seconds, response_time_ms,
-                       ROW_NUMBER() OVER (ORDER BY timestamp ASC, id ASC) AS rn
-                FROM system_readings
-                WHERE timestamp >= ?
+                       ROW_NUMBER() OVER (ORDER BY timestamp ASC, id ASC) AS rn,
+                       COUNT(*) OVER () AS total
+                FROM system_readings WHERE timestamp >= ?
             )
             SELECT id, timestamp, hostname, cpu_percent,
-                   ram_percent, ram_used_bytes, ram_total_bytes,
+                   ram_percent, ram_used_bytes, ram_available_bytes, ram_total_bytes,
                    disk_percent, disk_used_bytes, disk_total_bytes,
                    uptime_seconds, response_time_ms
             FROM numbered
-            WHERE rn = 1 OR rn = ? OR ((rn - 1) % ?) = 0
+            WHERE total <= ?
+               OR (? = 1 AND rn = total)
+               OR (? > 1 AND (
+                   rn = 1 OR
+                   ((rn - 1) * (? - 1) / (total - 1)) >
+                   ((rn - 2) * (? - 1) / (total - 1))
+               ))
             ORDER BY timestamp ASC, id ASC
-            LIMIT ?;
             """,
-            (since_iso, total, step, max_points),
+            (since_iso, max_points, max_points, max_points, max_points, max_points),
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def iter_history_readings(since_iso: str, db_path: Path | str = DEFAULT_DB_PATH):
+    """Stream every reading in chronological order for lossless exports."""
+    with closing(get_connection(db_path)) as conn:
+        cursor = conn.execute(
+            """
+            SELECT id, timestamp, hostname, cpu_percent,
+                   ram_percent, ram_used_bytes, ram_available_bytes, ram_total_bytes,
+                   disk_percent, disk_used_bytes, disk_total_bytes,
+                   uptime_seconds, response_time_ms
+            FROM system_readings WHERE timestamp >= ?
+            ORDER BY timestamp ASC, id ASC
+            """,
+            (since_iso,),
+        )
+        for row in cursor:
+            yield dict(row)
 
 
 def prune_old_readings(

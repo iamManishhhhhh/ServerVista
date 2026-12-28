@@ -183,3 +183,35 @@ Inside a Docker container, `psutil` reads the **container's** cgroup/namespace v
 - **`ModuleNotFoundError: No module named 'psutil'`**: Ensure `.venv` is activated and run `pip install -r requirements.txt`.
 - **Dashboard shows `Stale`**: The background collector stopped or paused; restart `python app.py`.
 - **Charts show "Collecting real telemetry..."**: Wait ~10 seconds after first launch so at least 2 real readings exist.
+
+## Single-process deployment
+
+For a production-style local runtime, run:
+
+```bash
+python serve.py
+```
+
+This starts Waitress on `127.0.0.1:5001` by default. Set `HOST` and `PORT` to
+override the listener. Use one ServerVista process per SQLite database because
+the collector runs inside that process. `python app.py` remains available for
+local development.
+
+Docker uses the same server. To persist readings across container replacement:
+
+```bash
+docker build -t servervista .
+docker run --rm -p 127.0.0.1:5001:5001 -v servervista-data:/app/instance servervista
+```
+
+CSV export streams all readings in the selected window. Chart responses use
+downsampling and retain the first and last reading when the point limit is at
+least two. For deployments beyond a single local process, move collection to a
+separate service and plan database capacity and operational monitoring.
+
+
+The `/api/health` endpoint confirms the app can respond. The `/api/ready`
+endpoint returns HTTP 503 when the latest reading is missing, stale or
+unavailable. Docker uses readiness for its health check and reads the configured PORT.
+
+Older databases gain a nullable RAM-available column on startup. Older readings retain NULL for that field.

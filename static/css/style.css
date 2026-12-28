@@ -457,3 +457,24 @@ button:focus-visible {
         grid-template-columns: 1fr;
     }
 }
+
+/* Let responsive chart grids shrink below the canvas's intrinsic width. */
+.charts-grid, .chart-card, .chart-wrapper {
+    min-width: 0;
+}
+.chart-header {
+    flex-wrap: wrap;
+}
+@media (max-width: 1024px) {
+    .charts-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.brand, .topbar-right {
+    min-width: 0;
+}
+.brand-host {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

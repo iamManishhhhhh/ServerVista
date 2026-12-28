@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS system_readings (
     cpu_percent REAL,
     ram_percent REAL,
     ram_used_bytes INTEGER,
+    ram_available_bytes INTEGER,
     ram_total_bytes INTEGER,
     disk_percent REAL,
     disk_used_bytes INTEGER,

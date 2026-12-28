@@ -15,7 +15,9 @@ import atexit
 import csv
 from datetime import datetime, timezone
 import io
+import math
 import os
+import sqlite3
 from pathlib import Path
 import threading
 import time
@@ -32,6 +34,7 @@ from database import (
     get_history_readings,
     get_latest_reading,
     init_db,
+    iter_history_readings,
     insert_reading,
     parse_utc_iso,
     prune_old_readings,
@@ -56,7 +59,7 @@ _active_collector: MetricsCollector | None = None
 
 def _validate_positive_number(value, name: str) -> float:
     """Validate that a config setting is a positive int/float (and not a bool)."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
         raise ValueError(f"{name} must be a positive number, got {value!r}.")
     return float(value)
 
@@ -145,6 +148,20 @@ def create_app(test_config: dict | None = None) -> Flask:
         """Lightweight health endpoint used to measure Flask app response time."""
         return jsonify({"status": "ok"})
 
+    @app.route("/api/ready", methods=["GET"])
+    def api_ready():
+        """Report whether stored telemetry is available and recent."""
+        try:
+            reading = get_latest_reading(db_path=db_path)
+            if reading is None:
+                return jsonify({"status": "not_ready", "reason": "no_readings"}), 503
+            age = (datetime.now(timezone.utc) - parse_utc_iso(reading["timestamp"])).total_seconds()
+            if age < -app.config["STALE_AFTER_SECONDS"] or age > app.config["STALE_AFTER_SECONDS"]:
+                return jsonify({"status": "not_ready", "reason": "stale_or_future_reading"}), 503
+        except (sqlite3.Error, ValueError):
+            return jsonify({"status": "not_ready", "reason": "reading_unavailable"}), 503
+        return jsonify({"status": "ready"})
+
     @app.route("/api/system", methods=["GET"])
     def api_system():
         """Return static hardware and OS metadata for this machine."""
@@ -158,8 +175,9 @@ def create_app(test_config: dict | None = None) -> Flask:
             reading = collect_and_store_reading(app)
 
         reading_dt = parse_utc_iso(reading["timestamp"])
-        age_seconds = max(0.0, (datetime.now(timezone.utc) - reading_dt).total_seconds())
-        is_stale = age_seconds > app.config["STALE_AFTER_SECONDS"]
+        raw_age = (datetime.now(timezone.utc) - reading_dt).total_seconds()
+        age_seconds = max(0.0, raw_age)
+        is_stale = abs(raw_age) > app.config["STALE_AFTER_SECONDS"]
 
         return jsonify({
             "system": get_system_info(),
@@ -200,44 +218,26 @@ def create_app(test_config: dict | None = None) -> Flask:
             }), 400
 
         since_iso = utc_ago_iso(HISTORY_WINDOWS[window])
-        readings = get_history_readings(
-            since_iso=since_iso,
-            max_points=10000,
-            db_path=db_path,
-        )
+        columns = [
+            "timestamp", "hostname", "cpu_percent",
+            "ram_percent", "ram_used_bytes", "ram_available_bytes", "ram_total_bytes",
+            "disk_percent", "disk_used_bytes", "disk_total_bytes",
+            "uptime_seconds", "response_time_ms",
+        ]
 
-        output = io.StringIO()
-        writer = csv.writer(output)
-        writer.writerow([
-            "timestamp",
-            "hostname",
-            "cpu_percent",
-            "ram_percent",
-            "ram_used_bytes",
-            "ram_total_bytes",
-            "disk_percent",
-            "disk_used_bytes",
-            "disk_total_bytes",
-            "uptime_seconds",
-            "response_time_ms",
-        ])
-        for row in readings:
-            writer.writerow([
-                row["timestamp"],
-                row["hostname"],
-                row["cpu_percent"],
-                row["ram_percent"],
-                row["ram_used_bytes"],
-                row["ram_total_bytes"],
-                row["disk_percent"],
-                row["disk_used_bytes"],
-                row["disk_total_bytes"],
-                row["uptime_seconds"],
-                row["response_time_ms"],
-            ])
+        def csv_rows():
+            buffer = io.StringIO()
+            writer = csv.writer(buffer)
+            writer.writerow(columns)
+            yield buffer.getvalue()
+            for row in iter_history_readings(since_iso, db_path=db_path):
+                buffer.seek(0)
+                buffer.truncate(0)
+                writer.writerow([row[column] for column in columns])
+                yield buffer.getvalue()
 
         return Response(
-            output.getvalue(),
+            csv_rows(),
             mimetype="text/csv",
             headers={"Content-Disposition": f"attachment; filename=servervista-{window}.csv"},
         )
@@ -259,6 +259,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         with _collector_lock:
             if _active_collector is not None and _active_collector.is_running():
                 _active_collector.stop()
+            if _active_collector is not None and _active_collector.is_running():
+                raise RuntimeError("Previous collector did not stop; refusing to start another")
             collector.start()
             _active_collector = collector
             atexit.register(collector.stop)
@@ -267,7 +269,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
 
 if __name__ == "__main__":
-    debug_mode = os.environ.get("FLASK_DEBUG", "1") == "1"
+    debug_mode = os.environ.get("FLASK_DEBUG", "0") == "1"
     app = create_app({"DEBUG": debug_mode})
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", 5001))

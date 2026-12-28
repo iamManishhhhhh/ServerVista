@@ -50,6 +50,10 @@ def test_dashboard_and_health_endpoints(client):
     assert health.status_code == 200
     assert health.get_json()["status"] == "ok"
 
+    ready = client.get("/api/ready")
+    assert ready.status_code == 200
+    assert ready.get_json()["status"] == "ready"
+
 
 def test_system_and_metrics_endpoints(client):
     sys_res = client.get("/api/system")
@@ -204,3 +208,67 @@ def test_invalid_configuration_rejected(db_path):
         create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False, "RETENTION_HOURS": 0})
     with pytest.raises(ValueError):
         create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False, "PRUNE_EVERY_N_TICKS": True})
+
+
+@pytest.mark.parametrize("count,limit", [(1, 1), (10, 1), (10, 2), (11, 10), (100, 17), (51, 50)])
+def test_sampling_preserves_endpoints_and_limit(db_path, count, limit):
+    database.init_db(db_path)
+    for i in range(count):
+        insert_reading(_sample_reading(float(i)), timestamp=utc_ago_iso(1), db_path=db_path)
+    rows = get_history_readings(utc_ago_iso(5), max_points=limit, db_path=db_path)
+    assert len(rows) == min(count, limit)
+    assert rows[-1]["cpu_percent"] == count - 1
+    if limit >= 2 or count == 1:
+        assert rows[0]["cpu_percent"] == 0
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), True, 0])
+def test_nonfinite_configuration_rejected(db_path, value):
+    with pytest.raises(ValueError):
+        create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False,
+                    "COLLECTION_INTERVAL": value})
+
+
+def test_csv_exports_all_readings(client, db_path):
+    import csv
+    import io
+
+    for i in range(200):
+        insert_reading(_sample_reading(float(i)), timestamp=utc_ago_iso(1), db_path=db_path)
+    response = client.get("/api/history/export?range=15m")
+    rows = list(csv.reader(io.StringIO(response.get_data(as_text=True))))
+    assert len(rows) == 202  # Header, startup reading, and 200 inserted readings.
+
+
+def test_readiness_reports_stale_data(db_path):
+    app = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False})
+    client = app.test_client()
+    assert client.get("/api/ready").status_code == 200
+    with database.get_connection(db_path) as conn:
+        conn.execute("DELETE FROM system_readings")
+        conn.commit()
+    insert_reading(_sample_reading(), timestamp=utc_ago_iso(60), db_path=db_path)
+    response = client.get("/api/ready")
+    assert response.status_code == 503
+    assert response.get_json()["reason"] == "stale_or_future_reading"
+
+
+def test_legacy_database_migration_preserves_readings(db_path):
+    from contextlib import closing
+
+    with closing(sqlite3.connect(db_path)) as conn:
+        conn.execute("""CREATE TABLE system_readings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL,
+            hostname TEXT NOT NULL, cpu_percent REAL, ram_percent REAL,
+            ram_used_bytes INTEGER, ram_total_bytes INTEGER, disk_percent REAL,
+            disk_used_bytes INTEGER, disk_total_bytes INTEGER, uptime_seconds INTEGER,
+            response_time_ms REAL)""")
+        conn.execute("INSERT INTO system_readings (timestamp, hostname) VALUES (?, ?)",
+                     (utc_ago_iso(1), "legacy"))
+        conn.commit()
+    database.init_db(db_path)
+    old = database.get_latest_reading(db_path)
+    assert old["hostname"] == "legacy"
+    assert old["ram_available_bytes"] is None
+    reading = dict(_sample_reading(), ram_available_bytes=4_000_000_000)
+    assert insert_reading(reading, db_path=db_path)["ram_available_bytes"] == 4_000_000_000

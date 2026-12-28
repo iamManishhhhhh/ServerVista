@@ -21,7 +21,7 @@ def test_collect_system_metrics_controlled_fixture(monkeypatch):
     monkeypatch.setattr(
         psutil,
         "virtual_memory",
-        lambda: SimpleNamespace(percent=61.2, used=8_000_000_000, total=16_000_000_000),
+        lambda: SimpleNamespace(percent=61.2, used=8_000_000_000, available=6_208_000_000, total=16_000_000_000),
     )
     monkeypatch.setattr(
         psutil,
@@ -34,6 +34,7 @@ def test_collect_system_metrics_controlled_fixture(monkeypatch):
 
     assert reading["cpu_percent"] == 37.4
     assert reading["ram_percent"] == 61.2
+    assert reading["ram_available_bytes"] == 6_208_000_000
     assert reading["ram_used_bytes"] == 8_000_000_000
     assert reading["ram_total_bytes"] == 16_000_000_000
     assert reading["disk_percent"] == 45.0

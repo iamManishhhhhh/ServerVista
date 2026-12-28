@@ -114,9 +114,11 @@ function renderMetrics(system, reading) {
         ramSub.textContent = "Unavailable from OS";
     } else {
         ramEl.textContent = `${reading.ram_percent.toFixed(1)}%`;
-        const usedGb = formatBytesToGB(reading.ram_used_bytes);
+        const availableGb = formatBytesToGB(reading.ram_available_bytes);
         const totalGb = formatBytesToGB(reading.ram_total_bytes);
-        ramSub.textContent = usedGb && totalGb ? `${usedGb} / ${totalGb} GB` : "Memory utilization";
+        ramSub.textContent = availableGb !== null && totalGb !== null
+            ? `${availableGb} GB available / ${totalGb} GB total`
+            : "Memory utilization";
     }
     setStatusTag("tag-ram", reading.ram_percent, 70, 85);
 
@@ -212,7 +214,7 @@ async function refreshDashboard() {
             showBanner("");
         }
     } catch (error) {
-        if (error.name === "AbortError" && seq !== state.requestSeq) {
+        if (seq !== state.requestSeq) {
             return;
         }
         setStatusState("disconnected", "Disconnected");
@@ -220,6 +222,7 @@ async function refreshDashboard() {
         showBanner(`Cannot reach ServerVista API (${reason}). Retrying automatically.`);
     } finally {
         clearTimeout(timeoutId);
+        controller.abort(); // Cancel any remaining fetch if its sibling failed.
         if (state.activeController === controller) {
             state.activeController = null;
         }
@@ -227,8 +230,10 @@ async function refreshDashboard() {
 }
 
 async function runPollCycle() {
-    await refreshDashboard();
-    scheduleNextPoll();
+    const pending = refreshDashboard();
+    const seq = state.requestSeq;
+    await pending;
+    if (seq === state.requestSeq) scheduleNextPoll();
 }
 
 function bindEvents() {
@@ -242,8 +247,7 @@ function bindEvents() {
             button.setAttribute("aria-pressed", "true");
             state.range = button.dataset.range;
             clearTimeout(state.pollTimer);
-            await refreshDashboard();
-            scheduleNextPoll();
+            await runPollCycle();
         });
     });
 

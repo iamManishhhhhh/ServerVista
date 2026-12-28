@@ -63,6 +63,7 @@ def collect_system_metrics(
         "cpu_percent": None,
         "ram_percent": None,
         "ram_used_bytes": None,
+        "ram_available_bytes": None,
         "ram_total_bytes": None,
         "disk_percent": None,
         "disk_used_bytes": None,
@@ -80,6 +81,7 @@ def collect_system_metrics(
         mem = psutil.virtual_memory()
         reading["ram_percent"] = round(float(mem.percent), 1)
         reading["ram_used_bytes"] = int(mem.used)
+        reading["ram_available_bytes"] = int(mem.available)
         reading["ram_total_bytes"] = int(mem.total)
     except Exception as exc:
         logger.warning("RAM measurement unavailable: %s", exc)
