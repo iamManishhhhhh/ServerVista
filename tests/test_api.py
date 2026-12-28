@@ -1,10 +1,11 @@
 """
-Integration tests for ServerVista's Flask REST API and SQLite persistence.
+Integration tests for ServerVista's Flask API and SQLite persistence.
 """
 
+import socket
 import pytest
 
-from app import create_app, record_simulation_tick
+from app import collect_and_store_reading, create_app
 from database import insert_reading, utc_ago_iso
 
 
@@ -15,116 +16,73 @@ def db_path(tmp_path):
 
 @pytest.fixture()
 def client(db_path):
-    app = create_app({"DATABASE": db_path, "ENABLE_SIMULATOR_THREAD": False})
+    app = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False})
     return app.test_client()
 
 
-def test_dashboard_page_loads(client):
+def test_dashboard_loads_with_real_hostname(client):
     res = client.get("/")
     assert res.status_code == 200
-    assert b"ServerVista" in res.data
+    html = res.get_data(as_text=True)
+    assert "ServerVista" in html
+    assert socket.gethostname() in html
+    assert "web-prod-01" not in html
 
 
-def test_list_servers_and_scenarios(client):
-    servers_res = client.get("/api/servers")
-    assert servers_res.status_code == 200
-    servers = servers_res.get_json()["servers"]
-    assert len(servers) >= 3
-
-    scenarios_res = client.get("/api/scenarios")
-    assert scenarios_res.status_code == 200
-    names = {s["name"] for s in scenarios_res.get_json()["scenarios"]}
-    assert {"Normal", "High CPU", "Memory pressure", "Slow responses", "Recovery"} <= names
+def test_system_endpoint(client):
+    res = client.get("/api/system")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["hostname"] == socket.gethostname()
+    assert "os" in data
+    assert "disk_mount" in data
 
 
-def test_missing_server_returns_404(client):
-    assert client.get("/api/servers/999/metrics").status_code == 404
-    assert client.get("/api/servers/999/history").status_code == 404
-    assert client.post("/api/servers/999/scenario", json={"scenario": "Normal"}).status_code == 404
-    assert client.post("/api/servers/999/restart").status_code == 404
+def test_metrics_endpoint_returns_real_reading(client):
+    res = client.get("/api/metrics")
+    assert res.status_code == 200
+    data = res.get_json()
+    reading = data["reading"]
+    assert reading["hostname"] == socket.gethostname()
+    assert 0.0 <= reading["cpu_percent"] <= 100.0
+    assert 0.0 <= reading["ram_percent"] <= 100.0
+    assert 0.0 <= reading["disk_percent"] <= 100.0
+    assert reading["uptime_seconds"] >= 0
+    assert reading["response_time_ms"] >= 0.0
 
 
-def test_invalid_requests_return_400(client):
-    assert client.post("/api/servers/1/scenario", json={}).status_code == 400
-    assert client.post("/api/servers/1/scenario", json={"scenario": "Unknown"}).status_code == 400
-    assert client.get("/api/servers/1/history?range=7d").status_code == 400
-
-
-def test_restart_resets_uptime_and_next_tick_increments(client, db_path):
-    restart_res = client.post("/api/servers/1/restart")
-    assert restart_res.status_code == 200
-    assert restart_res.get_json()["reading"]["uptime_seconds"] == 0
-
-    record_simulation_tick(db_path)
-    metrics_res = client.get("/api/servers/1/metrics")
-    assert metrics_res.status_code == 200
-    assert metrics_res.get_json()["reading"]["uptime_seconds"] == 5
-
-
-def test_history_ordering_and_windows(client, db_path):
+def test_history_filtering_and_invalid_range(client, db_path):
     sample = {
-        "cpu_percent": 22.0,
-        "ram_percent": 41.0,
-        "storage_percent": 50.0,
-        "response_time_ms": 65.0,
-        "uptime_seconds": 120,
+        "hostname": socket.gethostname(),
+        "cpu_percent": 18.5,
+        "ram_percent": 52.0,
+        "ram_used_bytes": 8_000_000_000,
+        "ram_total_bytes": 16_000_000_000,
+        "disk_percent": 44.0,
+        "disk_used_bytes": 220_000_000_000,
+        "disk_total_bytes": 500_000_000_000,
+        "uptime_seconds": 3600,
+        "response_time_ms": 1.1,
     }
-    insert_reading(1, sample, timestamp=utc_ago_iso(30), db_path=db_path)
-    insert_reading(1, sample, timestamp=utc_ago_iso(120), db_path=db_path)
+    insert_reading(sample, timestamp=utc_ago_iso(30), db_path=db_path)
+    insert_reading(sample, timestamp=utc_ago_iso(120), db_path=db_path)
 
-    res_15m = client.get("/api/servers/1/history?range=15m").get_json()["readings"]
-    res_1h = client.get("/api/servers/1/history?range=1h").get_json()["readings"]
-    res_24h = client.get("/api/servers/1/history?range=24h").get_json()["readings"]
+    r15 = client.get("/api/history?range=15m").get_json()["readings"]
+    r1h = client.get("/api/history?range=1h").get_json()["readings"]
+    r24h = client.get("/api/history?range=24h").get_json()["readings"]
 
-    assert len(res_15m) < len(res_1h) < len(res_24h)
-    timestamps = [r["timestamp"] for r in res_24h]
+    assert len(r15) < len(r1h) < len(r24h)
+    timestamps = [r["timestamp"] for r in r24h]
     assert timestamps == sorted(timestamps)
+
+    assert client.get("/api/history?range=invalid").status_code == 400
 
 
 def test_database_persistence_across_app_restarts(db_path):
-    app1 = create_app({"DATABASE": db_path, "ENABLE_SIMULATOR_THREAD": False})
-    c1 = app1.test_client()
-    assert c1.post("/api/servers/1/scenario", json={"scenario": "Memory pressure"}).status_code == 200
-    record_simulation_tick(db_path)
+    app1 = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False})
+    collect_and_store_reading(app1)
 
-    # Create a fresh app instance pointing at the same SQLite file.
-    app2 = create_app({"DATABASE": db_path, "ENABLE_SIMULATOR_THREAD": False})
+    app2 = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False})
     c2 = app2.test_client()
-    data = c2.get("/api/servers/1/metrics").get_json()
-    assert data["server"]["scenario"] == "Memory pressure"
-    assert len(c2.get("/api/servers/1/history?range=15m").get_json()["readings"]) >= 2
-
-
-def test_create_and_delete_host(client):
-    # Create a new host
-    create_res = client.post("/api/servers", json={"name": "cache-redis-01"})
-    assert create_res.status_code == 201
-    new_id = create_res.get_json()["server"]["id"]
-
-    # New host immediately has metrics
-    assert client.get(f"/api/servers/{new_id}/metrics").status_code == 200
-
-    # Duplicate and invalid names are rejected
-    assert client.post("/api/servers", json={"name": "cache-redis-01"}).status_code == 409
-    assert client.post("/api/servers", json={"name": "bad name!"}).status_code == 400
-
-    # Delete the created host
-    assert client.delete(f"/api/servers/{new_id}").status_code == 200
-    assert client.delete(f"/api/servers/{new_id}").status_code == 404
-
-    # Cannot delete the last remaining host
-    servers = client.get("/api/servers").get_json()["servers"]
-    for srv in servers[:-1]:
-        assert client.delete(f"/api/servers/{srv['id']}").status_code == 200
-    last_id = servers[-1]["id"]
-    assert client.delete(f"/api/servers/{last_id}").status_code == 400
-
-
-def test_export_history_csv(client):
-    res = client.get("/api/servers/1/export?range=15m")
-    assert res.status_code == 200
-    assert res.mimetype == "text/csv"
-    assert "attachment;" in res.headers.get("Content-Disposition", "")
-    lines = res.get_data(as_text=True).strip().splitlines()
-    assert lines[0] == "timestamp,cpu_percent,ram_percent,storage_percent,response_time_ms,uptime_seconds"
-    assert len(lines) >= 2
+    history = c2.get("/api/history?range=15m").get_json()["readings"]
+    assert len(history) >= 2

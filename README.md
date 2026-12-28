@@ -1,28 +1,49 @@
 # ServerVista
 
-**ServerVista** is a beginner-friendly, locally simulated server performance dashboard built with **Python**, **Flask**, **SQLite**, **HTML/CSS/JavaScript**, and **Chart.js**.
+**ServerVista** is a real-time local server performance monitoring dashboard built with **Python**, **Flask**, **SQLite**, **psutil**, **HTML/CSS/JavaScript**, and **Chart.js**.
 
-All servers (`web-prod-01`, `api-gateway-02`, `db-replica-01`) and performance metrics are fictional and generated locally.
-
----
-
-## Features
-
-- **4-Layer Architecture**: Browser dashboard → Flask REST API → Simulation engine → SQLite database
-- **Live 5-Second Polling**: Metrics and charts update automatically every 5 seconds
-- **No Duplicate Readings**: A single server-side simulation loop records readings so multiple open browser tabs share the same data
-- **5 Simulation Scenarios**: `Normal`, `High CPU`, `Memory pressure`, `Slow responses`, and `Recovery`
-- **Historical Trends**: `15m`, `1h`, and `24h` history views with automatic downsampling, CSV export, and 24-hour data retention
-- **Host Management & Restart**: Add or delete fictional hosts from the UI, or simulate a restart (resets uptime to `0` while preserving disk storage)
-- **Live Controls & Event Stream**: Pause/resume polling, manual refresh, and a terminal event log tracking threshold crossings and host actions
-- **Matrix Terminal UI**: Pure-black `#000000` theme with Matrix green (`#00ff66`) highlights, monospace tabular numerals, and mobile support
+It monitors the actual computer running ServerVista—no simulated numbers, no random data, and no fake hosts.
 
 ---
 
-## Prerequisites
+## What ServerVista Monitors
 
-- **Python 3.10+** (tested on Python 3.14)
-- `pip` and `venv` (included with standard Python)
+- **CPU Usage (%)**: Live processor utilization measured via `psutil.cpu_percent(interval=0.1)`
+- **RAM Usage (% & GB)**: Actual memory utilization, used bytes, and total installed memory via `psutil.virtual_memory()`
+- **Disk Usage (% & GB)**: Actual local filesystem usage and capacity (`/` on macOS/Linux, `C:\` on Windows) via `psutil.disk_usage()`
+- **OS Uptime**: Time elapsed since the operating system last booted (`time.time() - psutil.boot_time()`)
+- **Application Response Time (ms)**: Measured elapsed time (`time.perf_counter()`) for a local Flask request to `GET /api/health`
+
+If any metric cannot be read from the OS, ServerVista stores `NULL` and displays `N/A` rather than inventing a value.
+
+---
+
+## Architecture & Data Flow
+
+```text
+┌─────────────────────────┐
+│   Browser Dashboard     │  Polls /api/metrics & /api/history every 5s
+└───────────┬─────────────┘
+            │ HTTP (JSON)
+┌───────────▼─────────────┐
+│     Flask REST API      │  app.py (routes + /api/health timing)
+└─────┬─────────────┬─────┘
+      │             │
+      ▼             ▼
+┌───────────┐ ┌───────────┐
+│ Collector │ │  SQLite   │  collector.py (psutil) & database.py (system_readings)
+└───────────┘ └───────────┘
+```
+
+1. A single `MetricsCollector` daemon thread in `app.py` collects real metrics every **5 seconds** and writes them to `instance/servervista.db` with UTC timestamps.
+2. Multiple open browser tabs all read from the same SQLite table without triggering duplicate collections.
+3. Readings older than **24 hours** are pruned automatically (`RETENTION_HOURS = 24`), and chart responses are capped at **180 points** (`MAX_CHART_POINTS = 180`).
+
+---
+
+## Cross-Platform Compatibility
+
+ServerVista runs on **macOS**, **Windows**, and **Linux** using `psutil` and `os.path.abspath(os.sep)` for root filesystem detection.
 
 ---
 
@@ -55,128 +76,69 @@ All servers (`web-prod-01`, `api-gateway-02`, `db-replica-01`) and performance m
 
 ---
 
-## Running ServerVista
-
-Start the Flask development server:
+## Starting ServerVista
 
 ```bash
 python app.py
 ```
 
-Then open your browser and visit:
+Open your browser to:
 
 ```text
 http://127.0.0.1:5001
 ```
 
-*(ServerVista defaults to port `5001` to avoid conflicting with macOS AirPlay Receiver on port `5000`. You can override it with `PORT=8000 python app.py`.)*
-
-The SQLite database (`instance/servervista.db`) is created and seeded automatically on first launch.
-
----
-
-## Scenario Instructions
-
-Use the **Scenario** dropdown in the dashboard (or `POST /api/servers/<id>/scenario`) to test how the dashboard reacts to different conditions:
-
-- **Normal**: Healthy baseline (`10–45%` CPU, `30–65%` RAM, `30–150 ms` latency)
-- **High CPU**: Heavy compute load (`75–96%` CPU, elevated latency)
-- **Memory pressure**: High memory consumption (`80–97%` RAM)
-- **Slow responses**: Network/database bottleneck (`350–900 ms` latency)
-- **Recovery**: Smoothly trends all metrics back toward `Normal` ranges
-
-Click **Simulate Restart** to reset uptime to `0s` and drop CPU/RAM/latency back to startup levels.
+*(Defaults to port `5001` to avoid conflicting with macOS AirPlay Receiver on port `5000`. Override with `PORT=8000 python app.py`.)*
 
 ---
 
 ## REST API Examples
 
-- **List all servers**:
+- **Get machine hardware & OS metadata**:
   ```bash
-  curl http://127.0.0.1:5001/api/servers
+  curl http://127.0.0.1:5001/api/system
   ```
 
-- **List available scenarios**:
+- **Get latest live metrics**:
   ```bash
-  curl http://127.0.0.1:5001/api/scenarios
-  ```
-
-- **Get latest metrics for server `1`**:
-  ```bash
-  curl http://127.0.0.1:5001/api/servers/1/metrics
+  curl http://127.0.0.1:5001/api/metrics
   ```
 
 - **Get historical readings (`15m`, `1h`, or `24h`)**:
   ```bash
-  curl "http://127.0.0.1:5001/api/servers/1/history?range=15m"
+  curl "http://127.0.0.1:5001/api/history?range=15m"
+  curl "http://127.0.0.1:5001/api/history?range=1h"
+  curl "http://127.0.0.1:5001/api/history?range=24h"
   ```
 
-- **Change a server's scenario**:
+- **Application health check**:
   ```bash
-  curl -X POST http://127.0.0.1:5001/api/servers/1/scenario \
-    -H "Content-Type: application/json" \
-    -d '{"scenario": "High CPU"}'
+  curl http://127.0.0.1:5001/api/health
   ```
-
-- **Simulate a server restart**:
-  ```bash
-  curl -X POST http://127.0.0.1:5001/api/servers/1/restart
-  ```
-
-- **Create a new fictional host**:
-  ```bash
-  curl -X POST http://127.0.0.1:5001/api/servers \
-    -H "Content-Type: application/json" \
-    -d '{"name": "cache-redis-01", "scenario": "Normal"}'
-  ```
-
-- **Delete a host**:
-  ```bash
-  curl -X DELETE http://127.0.0.1:5001/api/servers/4
-  ```
-
-- **Export history as CSV**:
-  ```bash
-  curl "http://127.0.0.1:5001/api/servers/1/export?range=15m" -o metrics.csv
-  ```
-
----
-
-## Running with Docker
-
-```bash
-docker build -t servervista .
-docker run -p 5001:5001 servervista
-```
 
 ---
 
 ## Running Automated Tests
 
-Run the full `pytest` suite from the project root:
-
 ```bash
 pytest -v
 ```
 
-Tests cover metric bounds, gradual deltas, scenario convergence, uptime resets, API responses, `400`/`404` error handling, historical ordering, and SQLite persistence.
+Tests verify real metric ranges, unavailable-sensor `None` handling, collector `start()`/`stop()` lifecycle, API responses, `15m`/`1h`/`24h` history filtering, and SQLite persistence.
 
 ---
 
-## Manual Desktop & Mobile Checklist
+## Limitations
 
-- [ ] **Desktop (`>= 1024px`)**: All 5 metric cards appear in one row; CPU/RAM and Response Time charts sit side by side.
-- [ ] **Tablet (`~768px`)**: Metric cards wrap into 2 columns; charts stack cleanly.
-- [ ] **Mobile (`<= 600px`)**: Header, controls, metric cards, and charts stack vertically without horizontal overflow.
-- [ ] **Live Polling**: Wait 5–10 seconds and confirm the `Last updated` timestamp and charts advance automatically.
-- [ ] **Multi-Tab Check**: Open two tabs to `http://127.0.0.1:5001` and confirm both show identical readings without duplicate timestamps.
-- [ ] **Temporary Failure**: Stop `python app.py` briefly—verify the `Reconnecting...` status badge and warning banner appear, then recover automatically when restarted.
+- **Local machine only**: Monitors only the computer running ServerVista (no remote agent or SSH scraping).
+- **Application response time vs. network latency**: Measures local Flask request handling (`GET /api/health`), not external internet latency.
+- **History builds naturally**: On first launch, charts show an empty-state message until at least 2 real readings (10 seconds) are recorded.
+- **24-hour retention**: Readings older than 24 hours are automatically pruned to keep the SQLite database lightweight.
 
 ---
 
 ## Troubleshooting
 
-- **`ModuleNotFoundError: No module named 'flask'`**: Make sure your `.venv` is activated (`source .venv/bin/activate`) before running `python app.py` or `pytest`.
-- **Charts are blank**: Chart.js loads from jsDelivr CDN. Check your internet connection if the chart canvases remain empty.
-- **Port 5000 already in use (macOS AirPlay Receiver)**: On macOS, AirPlay Receiver sometimes uses port `5000`. Either disable AirPlay Receiver in System Settings or run Flask on port `5001` (`flask --app app run --port 5001`).
-- **Resetting the database**: Stop the server and delete `instance/servervista.db`. It will be recreated cleanly on the next run.
+- **`ModuleNotFoundError: No module named 'psutil'`**: Activate `.venv` and run `pip install -r requirements.txt`.
+- **Charts are blank**: Chart.js loads from jsDelivr CDN; ensure you have internet access or wait 10 seconds for at least 2 readings to be collected.
+- **Database migration note**: Upgrading from the earlier simulated version adds a new `system_readings` table to `instance/servervista.db` without deleting any existing tables.

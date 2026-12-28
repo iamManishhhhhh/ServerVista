@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ServerVista — Local Telemetry</title>
+    <title>ServerVista — {{ system.hostname }}</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
@@ -21,7 +21,7 @@
                     <circle cx="6" cy="17.5" r="1"></circle>
                 </svg>
                 <span class="brand-name">ServerVista</span>
-                <span class="brand-env">local</span>
+                <span class="brand-host" id="system-hostname">{{ system.hostname }}</span>
             </div>
 
             <div class="topbar-right">
@@ -35,121 +35,91 @@
     </header>
 
     <main class="container">
-        <!-- Toolbar -->
-        <section class="toolbar" aria-label="Server controls">
-            <div class="toolbar-left">
-                <div class="field">
-                    <label for="server-select">Host</label>
-                    <select id="server-select" aria-label="Select server">
-                        {% for server in servers %}
-                        <option value="{{ server.id }}">{{ server.name }}</option>
-                        {% endfor %}
-                    </select>
-                    <button type="button" id="toggle-add-host-btn" class="btn-subtle" title="Add new host">+ Host</button>
-                    <button type="button" id="delete-host-btn" class="btn-subtle btn-danger" title="Delete selected host">Del</button>
-                </div>
-
-                <div class="field">
-                    <label for="scenario-select">Profile</label>
-                    <select id="scenario-select" aria-label="Select simulation scenario">
-                        <option value="Normal">Normal</option>
-                        <option value="High CPU">High CPU</option>
-                        <option value="Memory pressure">Memory pressure</option>
-                        <option value="Slow responses">Slow responses</option>
-                        <option value="Recovery">Recovery</option>
-                    </select>
-                </div>
-
-                <p class="scenario-note" id="scenario-description">Healthy baseline operation.</p>
+        <!-- System Info & History Window Bar -->
+        <section class="toolbar" aria-label="System summary and history range">
+            <div class="system-meta">
+                <span class="meta-item" id="system-os">{{ system.os }} {{ system.os_release }}</span>
+                <span class="meta-sep">&bull;</span>
+                <span class="meta-item" id="system-arch">{{ system.architecture }}</span>
+                <span class="meta-sep">&bull;</span>
+                <span class="meta-item" id="system-cores">
+                    {% if system.cpu_cores_logical %}{{ system.cpu_cores_logical }} logical cores{% elif system.cpu_cores_physical %}{{ system.cpu_cores_physical }} physical cores{% else %}Cores N/A{% endif %}
+                </span>
+                <span class="meta-sep">&bull;</span>
+                <span class="meta-item">Disk: {{ system.disk_mount }}</span>
             </div>
 
             <div class="toolbar-right">
+                <span class="range-label">History</span>
                 <div class="segmented" role="group" aria-label="History time range">
                     <button type="button" class="range-btn active" data-range="15m">15m</button>
                     <button type="button" class="range-btn" data-range="1h">1h</button>
                     <button type="button" class="range-btn" data-range="24h">24h</button>
                 </div>
-
-                <button type="button" id="pause-btn" class="btn-subtle">Pause</button>
-                <button type="button" id="refresh-btn" class="btn-subtle">Refresh</button>
-                <button type="button" id="export-btn" class="btn-subtle">Export CSV</button>
-                <button type="button" id="restart-btn" class="btn-restart">
-                    Restart Host
-                </button>
             </div>
         </section>
 
-        <!-- Inline Add Host Form -->
-        <form id="add-host-form" class="add-host-bar hidden" aria-label="Add new fictional host">
-            <label for="new-host-name">New Host Name</label>
-            <input
-                type="text"
-                id="new-host-name"
-                placeholder="e.g. cache-redis-01"
-                maxlength="40"
-                required
-                autocomplete="off"
-            >
-            <button type="submit" class="btn-subtle btn-primary">Create</button>
-            <button type="button" id="cancel-add-host-btn" class="btn-subtle">Cancel</button>
-        </form>
-
-        <!-- Alert / Error Banner -->
+        <!-- Error / Disconnected Banner -->
         <div id="status-banner" class="status-banner hidden" role="alert"></div>
 
-        <!-- Five Telemetry Tiles -->
-        <section class="metrics-grid" aria-label="Current server metrics">
+        <!-- Five Real Telemetry Cards -->
+        <section class="metrics-grid" aria-label="Live system metrics">
             <article class="metric-card">
                 <div class="metric-top">
-                    <span class="metric-label">CPU Load</span>
+                    <span class="metric-label">CPU Usage</span>
                     <span class="metric-tag" id="tag-cpu">--</span>
                 </div>
                 <p class="metric-value" id="metric-cpu">--%</p>
+                <p class="metric-sub" id="sub-cpu">Processor utilization</p>
             </article>
 
             <article class="metric-card">
                 <div class="metric-top">
-                    <span class="metric-label">Memory</span>
+                    <span class="metric-label">RAM Usage</span>
                     <span class="metric-tag" id="tag-ram">--</span>
                 </div>
                 <p class="metric-value" id="metric-ram">--%</p>
+                <p class="metric-sub" id="sub-ram">-- / -- GB</p>
             </article>
 
             <article class="metric-card">
                 <div class="metric-top">
-                    <span class="metric-label">Disk Used</span>
-                    <span class="metric-tag neutral">Persistent</span>
+                    <span class="metric-label">Disk Usage</span>
+                    <span class="metric-tag neutral" id="tag-disk">{{ system.disk_mount }}</span>
                 </div>
-                <p class="metric-value" id="metric-storage">--%</p>
-                <div class="progress-track" role="progressbar" aria-label="Storage usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="storage-progress-track">
-                    <div class="progress-fill" id="storage-progress-fill"></div>
+                <p class="metric-value" id="metric-disk">--%</p>
+                <div class="progress-track" role="progressbar" aria-label="Disk usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="disk-progress-track">
+                    <div class="progress-fill" id="disk-progress-fill"></div>
                 </div>
+                <p class="metric-sub" id="sub-disk">-- / -- GB</p>
             </article>
 
             <article class="metric-card">
                 <div class="metric-top">
-                    <span class="metric-label">Latency</span>
+                    <span class="metric-label">App Response Time</span>
                     <span class="metric-tag" id="tag-response">--</span>
                 </div>
                 <p class="metric-value" id="metric-response">-- ms</p>
+                <p class="metric-sub" id="sub-response">Local Flask /api/health</p>
             </article>
 
             <article class="metric-card">
                 <div class="metric-top">
-                    <span class="metric-label">Uptime</span>
-                    <span class="metric-tag neutral">Session</span>
+                    <span class="metric-label">OS Uptime</span>
+                    <span class="metric-tag neutral">Since boot</span>
                 </div>
                 <p class="metric-value metric-uptime" id="metric-uptime">--</p>
+                <p class="metric-sub" id="sub-uptime">Operating system uptime</p>
             </article>
         </section>
 
-        <!-- Time-Series Panels -->
+        <!-- Time-Series Charts -->
         <section class="charts-grid" aria-label="Historical performance charts">
             <article class="chart-card">
                 <div class="chart-header">
                     <div>
-                        <h2>CPU &amp; Memory</h2>
-                        <p class="chart-sub">Percentage utilization over selected window</p>
+                        <h2>CPU &amp; RAM Utilization</h2>
+                        <p class="chart-sub">Recorded system usage over selected window</p>
                     </div>
                     <div class="chart-keys">
                         <span class="key-item"><i class="swatch swatch-cyan"></i>CPU</span>
@@ -158,32 +128,29 @@
                 </div>
                 <div class="chart-wrapper">
                     <canvas id="cpu-ram-chart"></canvas>
+                    <div class="chart-empty hidden" id="cpu-ram-empty">
+                        Collecting real telemetry&hellip; History builds naturally every 5 seconds.
+                    </div>
                 </div>
             </article>
 
             <article class="chart-card">
                 <div class="chart-header">
                     <div>
-                        <h2>Response Latency</h2>
-                        <p class="chart-sub">Simulated endpoint round-trip time (ms)</p>
+                        <h2>Application Response Time</h2>
+                        <p class="chart-sub">Measured Flask /api/health elapsed time (ms)</p>
                     </div>
                     <div class="chart-keys">
-                        <span class="key-item"><i class="swatch swatch-purple"></i>Latency</span>
+                        <span class="key-item"><i class="swatch swatch-purple"></i>Response Time</span>
                     </div>
                 </div>
                 <div class="chart-wrapper">
                     <canvas id="response-chart"></canvas>
+                    <div class="chart-empty hidden" id="response-empty">
+                        Collecting real telemetry&hellip; History builds naturally every 5 seconds.
+                    </div>
                 </div>
             </article>
-        </section>
-
-        <!-- Live Terminal Event Log -->
-        <section class="event-log-card" aria-label="Live event log">
-            <div class="event-log-header">
-                <h2>Event Stream</h2>
-                <button type="button" id="clear-log-btn" class="btn-subtle">Clear</button>
-            </div>
-            <ul id="event-log" class="event-log" aria-live="polite"></ul>
         </section>
     </main>
 </body>

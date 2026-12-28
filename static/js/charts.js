@@ -1,5 +1,5 @@
 /**
- * Chart.js configuration for ServerVista (Matrix / Black terminal theme).
+ * Chart.js configuration for ServerVista (Dark Navy / Cyan / Purple).
  */
 
 let cpuRamChart = null;
@@ -24,34 +24,34 @@ function buildCommonOptions(suggestedMax = null) {
         plugins: {
             legend: { display: false },
             tooltip: {
-                backgroundColor: "#000000",
-                borderColor: "#1f3d1f",
+                backgroundColor: "#0e1525",
+                borderColor: "#2d3b52",
                 borderWidth: 1,
-                titleColor: "#00ff66",
-                bodyColor: "#d8ffe4",
+                titleColor: "#e2e8f0",
+                bodyColor: "#cbd5e1",
                 padding: 8,
-                cornerRadius: 2,
+                cornerRadius: 4,
             },
         },
         scales: {
             x: {
                 ticks: {
-                    color: "#5c8a6b",
+                    color: "#64748b",
                     maxTicksLimit: 6,
                     font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
                 },
                 grid: { display: false },
-                border: { color: "#142814" },
+                border: { color: "#1e293b" },
             },
             y: {
                 beginAtZero: true,
                 suggestedMax: suggestedMax,
                 ticks: {
-                    color: "#5c8a6b",
+                    color: "#64748b",
                     font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
                 },
                 grid: {
-                    color: "rgba(20, 40, 20, 0.85)",
+                    color: "rgba(30, 41, 59, 0.7)",
                 },
                 border: { display: false },
             },
@@ -73,10 +73,10 @@ function initCharts() {
                 {
                     label: "CPU %",
                     data: [],
-                    borderColor: "#00ff66",
-                    backgroundColor: "rgba(0, 255, 102, 0.08)",
+                    borderColor: "#22d3ee",
+                    backgroundColor: "rgba(34, 211, 238, 0.08)",
                     borderWidth: 1.75,
-                    tension: 0.15,
+                    tension: 0.2,
                     pointRadius: 0,
                     pointHoverRadius: 4,
                     fill: true,
@@ -84,10 +84,10 @@ function initCharts() {
                 {
                     label: "RAM %",
                     data: [],
-                    borderColor: "#00d4aa",
-                    backgroundColor: "rgba(0, 212, 170, 0.05)",
+                    borderColor: "#a855f7",
+                    backgroundColor: "rgba(168, 85, 247, 0.06)",
                     borderWidth: 1.75,
-                    tension: 0.15,
+                    tension: 0.2,
                     pointRadius: 0,
                     pointHoverRadius: 4,
                     fill: true,
@@ -104,12 +104,12 @@ function initCharts() {
             labels: [],
             datasets: [
                 {
-                    label: "Latency (ms)",
+                    label: "App Response Time (ms)",
                     data: [],
-                    borderColor: "#00ff66",
-                    backgroundColor: "rgba(0, 255, 102, 0.08)",
+                    borderColor: "#a855f7",
+                    backgroundColor: "rgba(168, 85, 247, 0.08)",
                     borderWidth: 1.75,
-                    tension: 0.15,
+                    tension: 0.2,
                     pointRadius: 0,
                     pointHoverRadius: 4,
                     fill: true,
@@ -121,6 +121,17 @@ function initCharts() {
 }
 
 function updateCharts(readings) {
+    const cpuRamEmpty = document.getElementById("cpu-ram-empty");
+    const responseEmpty = document.getElementById("response-empty");
+    const hasEnoughHistory = readings.length >= 2;
+
+    if (cpuRamEmpty) {
+        cpuRamEmpty.classList.toggle("hidden", hasEnoughHistory);
+    }
+    if (responseEmpty) {
+        responseEmpty.classList.toggle("hidden", hasEnoughHistory);
+    }
+
     if (!cpuRamChart || !responseChart) {
         return;
     }
