@@ -7,10 +7,12 @@
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+    <script src="{{ url_for('static', filename='js/matrix.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
 </head>
 <body>
+    <canvas id="matrix-bg" class="matrix-bg" aria-hidden="true"></canvas>
     <header class="topbar">
         <div class="topbar-inner">
             <div class="brand">
@@ -26,6 +28,7 @@
 
             <div class="topbar-right">
                 <span class="last-sync" id="last-updated">Syncing...</span>
+                <button type="button" id="privacy-toggle-btn" class="btn-export" aria-expanded="false" aria-controls="privacy-panel">Privacy</button>
                 <div class="live-badge" id="live-indicator" role="status" aria-live="polite">
                     <span class="pulse-dot" aria-hidden="true"></span>
                     <span id="live-text">Connecting</span>
@@ -35,23 +38,19 @@
     </header>
 
     <main class="container">
-        <!-- System Info & History Window Bar -->
-        <section class="toolbar" aria-label="System summary and history range">
-            <div class="system-meta">
-                <span class="meta-item" id="system-os">{{ system.os }} {{ system.os_release }}</span>
-                <span class="meta-sep">&bull;</span>
-                <span class="meta-item" id="system-arch">{{ system.architecture }}</span>
-                <span class="meta-sep">&bull;</span>
-                <span class="meta-item" id="system-cores">
+        <!-- System Overview Header & Controls -->
+        <section class="overview-header" aria-label="System overview and controls">
+            <div class="overview-title">
+                <h1>System Overview</h1>
+                <p class="overview-subtitle">
+                    {{ system.os }} {{ system.os_release }} &bull; {{ system.architecture }} &bull;
                     {% if system.cpu_cores_logical %}{{ system.cpu_cores_logical }} logical cores{% elif system.cpu_cores_physical %}{{ system.cpu_cores_physical }} physical cores{% else %}Cores N/A{% endif %}
-                </span>
-                <span class="meta-sep">&bull;</span>
-                <span class="meta-item">Disk: {{ system.disk_mount }}</span>
+                    &bull; Disk {{ system.disk_mount }}
+                </p>
             </div>
 
             <div class="toolbar-right">
-                <span class="range-label" id="range-group-label">History</span>
-                <div class="segmented" role="group" aria-labelledby="range-group-label">
+                <div class="segmented" role="group" aria-label="History time range">
                     <button type="button" class="range-btn active" data-range="15m" aria-pressed="true">15m</button>
                     <button type="button" class="range-btn" data-range="1h" aria-pressed="false">1h</button>
                     <button type="button" class="range-btn" data-range="24h" aria-pressed="false">24h</button>
@@ -62,6 +61,51 @@
 
         <!-- Error / Disconnected Banner -->
         <div id="status-banner" class="status-banner hidden" role="alert"></div>
+
+        <!-- First-Run Consent Gate -->
+        <section id="consent-gate" class="consent-card hidden" aria-label="Telemetry consent">
+            <h2>Local System Monitoring Consent</h2>
+            <p class="consent-desc">
+                ServerVista only collects real performance metrics from this computer so you can view live usage and local history.
+                Nothing is sent externally.
+            </p>
+            <div class="consent-details">
+                <div><strong>Collected:</strong> CPU %, RAM usage, Disk usage, OS uptime, hostname/OS, and local Flask response time.</div>
+                <div><strong>Not collected:</strong> Personal files, browsing history, passwords, or unrelated user data.</div>
+                <div><strong>Storage &amp; Retention:</strong> Stored locally in <code>instance/servervista.db</code> and automatically pruned after 24 hours.</div>
+            </div>
+            <div class="consent-actions">
+                <button type="button" id="consent-allow-btn" class="btn-accent">Allow Monitoring</button>
+                <button type="button" id="consent-decline-btn" class="btn-export">Decline</button>
+            </div>
+        </section>
+
+        <!-- Privacy Settings Panel -->
+        <section id="privacy-panel" class="privacy-card hidden" aria-label="Privacy settings">
+            <div class="privacy-header">
+                <h2>Privacy Settings</h2>
+                <span class="metric-tag neutral" id="privacy-status-badge">Pending</span>
+            </div>
+            <div class="privacy-grid">
+                <div class="privacy-block">
+                    <h3>Monitoring Controls</h3>
+                    <div class="privacy-actions">
+                        <button type="button" id="pause-resume-btn" class="btn-export">Pause Monitoring</button>
+                        <button type="button" id="panel-allow-btn" class="btn-accent">Allow Monitoring</button>
+                        <button type="button" id="panel-decline-btn" class="btn-export">Decline</button>
+                        <button type="button" id="delete-history-btn" class="btn-danger">Delete All History</button>
+                        <button type="button" id="pause-delete-btn" class="btn-danger">Pause &amp; Delete</button>
+                        <button type="button" id="toggle-matrix-btn" class="btn-export">Disable Matrix Rain</button>
+                    </div>
+                    <p class="overview-subtitle">Note: If monitoring remains active, new readings will appear every 5 seconds after deletion.</p>
+                </div>
+                <div class="privacy-block">
+                    <h3>Collected Data &amp; Storage</h3>
+                    <ul id="privacy-categories" class="privacy-list"></ul>
+                    <p class="overview-subtitle" id="privacy-storage-info">Stored locally in instance/servervista.db • 24h retention</p>
+                </div>
+            </div>
+        </section>
 
         <!-- Five Real Telemetry Cards -->
         <section class="metrics-grid" aria-label="Live system metrics">

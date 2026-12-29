@@ -165,8 +165,8 @@ function renderMetrics(system, reading) {
     document.getElementById("last-updated").textContent = `Updated ${updatedTime}`;
 }
 
-async function fetchJsonWithTimeout(url, signal) {
-    const response = await fetch(url, { signal });
+async function fetchJsonWithTimeout(url, signal, options = {}) {
+    const response = await fetch(url, { ...options, signal });
     const data = await response.json();
     if (!response.ok) {
         throw new Error(data.error || `Request failed (${response.status})`);
@@ -177,6 +177,50 @@ async function fetchJsonWithTimeout(url, signal) {
 function scheduleNextPoll() {
     clearTimeout(state.pollTimer);
     state.pollTimer = setTimeout(runPollCycle, POLL_INTERVAL_MS);
+}
+
+async function refreshPrivacy() {
+    try {
+        const data = await fetchJsonWithTimeout("/api/privacy", new AbortController().signal);
+        const gate = document.getElementById("consent-gate");
+        const badge = document.getElementById("privacy-status-badge");
+        const pauseBtn = document.getElementById("pause-resume-btn");
+        const catList = document.getElementById("privacy-categories");
+        const storageInfo = document.getElementById("privacy-storage-info");
+
+        if (gate) {
+            gate.classList.toggle("hidden", data.consent_status !== "pending");
+        }
+        if (badge) {
+            if (data.consent_status === "declined") {
+                badge.textContent = "Declined";
+            } else if (data.monitoring_paused) {
+                badge.textContent = "Paused";
+            } else if (data.consent_status === "allowed") {
+                badge.textContent = "Active";
+            } else {
+                badge.textContent = "Pending";
+            }
+        }
+        if (pauseBtn) {
+            pauseBtn.textContent = data.monitoring_paused ? "Resume Monitoring" : "Pause Monitoring";
+            pauseBtn.disabled = data.consent_status !== "allowed";
+        }
+        if (catList && Array.isArray(data.collected_categories)) {
+            catList.innerHTML = "";
+            data.collected_categories.forEach((item) => {
+                const li = document.createElement("li");
+                li.textContent = item;
+                catList.appendChild(li);
+            });
+        }
+        if (storageInfo) {
+            storageInfo.textContent = `Stored locally in ${data.storage_location} • ${data.retention_hours}h retention • ${data.collection_interval_seconds}s interval`;
+        }
+        return data;
+    } catch (error) {
+        return null;
+    }
 }
 
 async function refreshDashboard() {
@@ -191,24 +235,40 @@ async function refreshDashboard() {
     const selectedRange = state.range;
 
     try {
-        const [metricsData, historyData] = await Promise.all([
+        const [metricsResult, historyResult] = await Promise.allSettled([
             fetchJsonWithTimeout("/api/metrics", controller.signal),
             fetchJsonWithTimeout(`/api/history?range=${selectedRange}`, controller.signal),
         ]);
 
-        // Ignore responses that belong to an older superseded request.
         if (seq !== state.requestSeq) {
             return;
         }
 
-        renderMetrics(metricsData.system, metricsData.reading);
-        updateCharts(historyData.readings || [], selectedRange);
+        if (metricsResult.status === "rejected") {
+            throw metricsResult.reason;
+        }
 
-        if (metricsData.is_stale) {
+        const metricsData = metricsResult.value;
+        renderMetrics(metricsData.system, metricsData.reading);
+
+        if (historyResult.status === "fulfilled") {
+            updateCharts(historyResult.value.readings || [], selectedRange);
+        }
+
+        if (metricsData.status === "consent_required") {
+            setStatusState("stale", "Consent Required");
+            showBanner("Monitoring is disabled until you allow collection in Privacy Settings.");
+        } else if (metricsData.status === "paused") {
+            setStatusState("stale", "Paused");
+            showBanner("Monitoring is paused. Resume anytime from Privacy Settings.");
+        } else if (metricsData.is_stale) {
             setStatusState("stale", "Stale");
             showBanner(
                 `Telemetry collection appears paused (latest reading is ${Math.round(metricsData.age_seconds)}s old).`
             );
+        } else if (historyResult.status === "rejected") {
+            setStatusState("live", "Live • 5s");
+            showBanner(`Live metrics active, but history failed to load (${historyResult.reason.message}).`);
         } else {
             setStatusState("live", "Live • 5s");
             showBanner("");
@@ -222,7 +282,7 @@ async function refreshDashboard() {
         showBanner(`Cannot reach ServerVista API (${reason}). Retrying automatically.`);
     } finally {
         clearTimeout(timeoutId);
-        controller.abort(); // Cancel any remaining fetch if its sibling failed.
+        controller.abort();
         if (state.activeController === controller) {
             state.activeController = null;
         }
@@ -257,10 +317,104 @@ function bindEvents() {
             window.location.href = `/api/history/export?range=${state.range}`;
         });
     }
+
+    const privacyToggle = document.getElementById("privacy-toggle-btn");
+    const privacyPanel = document.getElementById("privacy-panel");
+    if (privacyToggle && privacyPanel) {
+        privacyToggle.addEventListener("click", () => {
+            const isHidden = privacyPanel.classList.toggle("hidden");
+            privacyToggle.setAttribute("aria-expanded", String(!isHidden));
+        });
+    }
+
+    async function withBusyButton(button, fn) {
+        if (!button || button.disabled) {
+            return;
+        }
+        button.disabled = true;
+        try {
+            await fn();
+        } catch (error) {
+            showBanner(`Action failed: ${error.message}`);
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function setConsent(choice, button) {
+        await withBusyButton(button, async () => {
+            await fetchJsonWithTimeout("/api/privacy/consent", new AbortController().signal, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ consent: choice }),
+            });
+            await refreshPrivacy();
+            await refreshDashboard();
+        });
+    }
+
+    document.getElementById("consent-allow-btn")?.addEventListener("click", (e) => setConsent("allowed", e.currentTarget));
+    document.getElementById("consent-decline-btn")?.addEventListener("click", (e) => setConsent("declined", e.currentTarget));
+    document.getElementById("panel-allow-btn")?.addEventListener("click", (e) => setConsent("allowed", e.currentTarget));
+    document.getElementById("panel-decline-btn")?.addEventListener("click", (e) => setConsent("declined", e.currentTarget));
+
+    document.getElementById("pause-resume-btn")?.addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
+        const isPaused = btn.textContent.includes("Resume");
+        await withBusyButton(btn, async () => {
+            await fetchJsonWithTimeout(isPaused ? "/api/privacy/resume" : "/api/privacy/pause", new AbortController().signal, {
+                method: "POST",
+            });
+            await refreshPrivacy();
+            await refreshDashboard();
+        });
+    });
+
+    document.getElementById("delete-history-btn")?.addEventListener("click", async (e) => {
+        if (!window.confirm("Delete all stored telemetry history? New readings will still appear every 5 seconds if monitoring is active.")) {
+            return;
+        }
+        await withBusyButton(e.currentTarget, async () => {
+            await fetchJsonWithTimeout("/api/history", new AbortController().signal, { method: "DELETE" });
+            await refreshDashboard();
+        });
+    });
+
+    document.getElementById("pause-delete-btn")?.addEventListener("click", async (e) => {
+        if (!window.confirm("Pause monitoring and delete all stored telemetry history?")) {
+            return;
+        }
+        await withBusyButton(e.currentTarget, async () => {
+            await fetchJsonWithTimeout("/api/privacy/pause", new AbortController().signal, { method: "POST" });
+            await fetchJsonWithTimeout("/api/history", new AbortController().signal, { method: "DELETE" });
+            await refreshPrivacy();
+            await refreshDashboard();
+        });
+    });
+
+    const matrixBtn = document.getElementById("toggle-matrix-btn");
+    if (matrixBtn) {
+        const updateMatrixLabel = () => {
+            const isOff = localStorage.getItem("servervista_matrix_rain") === "off";
+            matrixBtn.textContent = isOff ? "Enable Matrix Rain" : "Disable Matrix Rain";
+        };
+        updateMatrixLabel();
+        matrixBtn.addEventListener("click", () => {
+            const isOff = localStorage.getItem("servervista_matrix_rain") === "off";
+            if (window.setMatrixRainEnabled) {
+                window.setMatrixRainEnabled(isOff);
+            } else {
+                localStorage.setItem("servervista_matrix_rain", isOff ? "on" : "off");
+                document.getElementById("matrix-bg")?.classList.toggle("hidden", !isOff);
+            }
+            updateMatrixLabel();
+        });
+    }
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
     initCharts();
     bindEvents();
+    await refreshPrivacy();
     await runPollCycle();
 });

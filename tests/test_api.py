@@ -21,7 +21,9 @@ def db_path(tmp_path):
 @pytest.fixture()
 def client(db_path):
     app = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False})
-    return app.test_client()
+    c = app.test_client()
+    c.post("/api/privacy/consent", json={"consent": "allowed"})
+    return c
 
 
 def _sample_reading(cpu=20.0):
@@ -76,12 +78,13 @@ def test_stale_reading_detection(db_path):
     })
     # Replace/append a reading dated 5 minutes ago? Insert newer-timestamped?
     # Since get_latest_reading orders by timestamp DESC, clear table first to simulate stopped collector.
+    c = app.test_client()
+    c.post("/api/privacy/consent", json={"consent": "allowed"})
     with database.get_connection(db_path) as conn:
         conn.execute("DELETE FROM system_readings;")
         conn.commit()
     insert_reading(_sample_reading(), timestamp=utc_ago_iso(5), db_path=db_path)
 
-    c = app.test_client()
     data = c.get("/api/metrics").get_json()
     assert data["is_stale"] is True
     assert data["status"] == "stale"
@@ -168,8 +171,9 @@ def test_explicit_sqlite_connection_cleanup(monkeypatch, db_path):
 
 def test_repeated_polling_and_persistence(db_path):
     app1 = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False})
-    collect_and_store_reading(app1)
     c1 = app1.test_client()
+    c1.post("/api/privacy/consent", json={"consent": "allowed"})
+    collect_and_store_reading(app1)
     for _ in range(10):
         assert c1.get("/api/metrics").status_code == 200
         assert c1.get("/api/history?range=15m").status_code == 200
@@ -184,6 +188,10 @@ def test_repeated_polling_and_persistence(db_path):
 
 
 def test_duplicate_collector_prevention_and_reloader_guard(monkeypatch, db_path):
+    # Grant consent first so collector is allowed to start when enabled.
+    database.init_db(db_path)
+    database.update_privacy_settings(consent_status="allowed", monitoring_paused=False, db_path=db_path)
+
     # 1. In DEBUG mode without WERKZEUG_RUN_MAIN, collector must NOT start (reloader parent).
     monkeypatch.delenv("WERKZEUG_RUN_MAIN", raising=False)
     app_parent = create_app({"DATABASE": db_path, "DEBUG": True, "ENABLE_COLLECTOR_THREAD": True})
@@ -243,6 +251,7 @@ def test_csv_exports_all_readings(client, db_path):
 def test_readiness_reports_stale_data(db_path):
     app = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False})
     client = app.test_client()
+    client.post("/api/privacy/consent", json={"consent": "allowed"})
     assert client.get("/api/ready").status_code == 200
     with database.get_connection(db_path) as conn:
         conn.execute("DELETE FROM system_readings")
@@ -272,3 +281,61 @@ def test_legacy_database_migration_preserves_readings(db_path):
     assert old["ram_available_bytes"] is None
     reading = dict(_sample_reading(), ram_available_bytes=4_000_000_000)
     assert insert_reading(reading, db_path=db_path)["ram_available_bytes"] == 4_000_000_000
+
+
+
+def test_first_launch_without_consent_collects_nothing(db_path):
+    app = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": True, "COLLECTION_INTERVAL": 0.1})
+    c = app.test_client()
+
+    assert not app.extensions["collector"].is_running()
+    assert socket.gethostname() not in c.get("/").get_data(as_text=True)
+    assert c.get("/api/system").status_code == 403
+    assert c.get("/api/ready").status_code == 503
+    metrics = c.get("/api/metrics").get_json()
+    assert metrics["status"] == "consent_required"
+    assert metrics["system"] is None
+    assert metrics["reading"] is None
+    assert get_history_readings(utc_ago_iso(60), db_path=db_path) == []
+
+
+def test_allow_decline_pause_resume_and_persistence(db_path):
+    app1 = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": True, "COLLECTION_INTERVAL": 0.2})
+    c1 = app1.test_client()
+
+    res = c1.post("/api/privacy/consent", json={"consent": "allowed"})
+    assert res.status_code == 200
+    assert res.get_json()["consent_status"] == "allowed"
+    assert app1.extensions["collector"].is_running()
+
+    pause_res = c1.post("/api/privacy/pause")
+    assert pause_res.status_code == 200
+    assert pause_res.get_json()["monitoring_paused"] is True
+    assert not app1.extensions["collector"].is_running()
+    assert c1.get("/api/metrics").get_json()["status"] == "paused"
+
+    resume_res = c1.post("/api/privacy/resume")
+    assert resume_res.status_code == 200
+    assert app1.extensions["collector"].is_running()
+    app1.extensions["collector"].stop()
+
+    app2 = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False})
+    c2 = app2.test_client()
+    assert c2.get("/api/privacy").get_json()["consent_status"] == "allowed"
+
+    dec = c2.post("/api/privacy/consent", json={"consent": "declined"})
+    assert dec.status_code == 200
+    assert dec.get_json()["consent_status"] == "declined"
+    assert c2.post("/api/privacy/resume").status_code == 403
+
+
+def test_delete_all_history_and_all_unavailable_readiness(client, db_path):
+    del_res = client.delete("/api/history")
+    assert del_res.status_code == 200
+    assert del_res.get_json()["deleted_count"] >= 1
+    assert get_history_readings(utc_ago_iso(60), db_path=db_path) == []
+
+    insert_reading({"hostname": socket.gethostname()}, db_path=db_path)
+    ready_res = client.get("/api/ready")
+    assert ready_res.status_code == 503
+    assert ready_res.get_json()["reason"] == "all_metrics_unavailable"

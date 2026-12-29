@@ -41,34 +41,34 @@ function buildCommonOptions(suggestedMax = null) {
         plugins: {
             legend: { display: false },
             tooltip: {
-                backgroundColor: "#0e1525",
-                borderColor: "#2d3b52",
+                backgroundColor: "#0B150D",
+                borderColor: "#193B22",
                 borderWidth: 1,
-                titleColor: "#e2e8f0",
-                bodyColor: "#cbd5e1",
-                padding: 8,
+                titleColor: "#E2F5E7",
+                bodyColor: "#7DA887",
+                padding: 10,
                 cornerRadius: 4,
             },
         },
         scales: {
             x: {
                 ticks: {
-                    color: "#94a3b8",
+                    color: "#7DA887",
                     maxTicksLimit: 6,
                     font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
                 },
                 grid: { display: false },
-                border: { color: "#1e293b" },
+                border: { color: "#193B22" },
             },
             y: {
                 beginAtZero: true,
                 suggestedMax: suggestedMax,
                 ticks: {
-                    color: "#94a3b8",
+                    color: "#7DA887",
                     font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
                 },
                 grid: {
-                    color: "rgba(30, 41, 59, 0.7)",
+                    color: "rgba(25, 59, 34, 0.55)",
                 },
                 border: { display: false },
             },
@@ -105,8 +105,8 @@ function initCharts() {
                 {
                     label: "CPU %",
                     data: [],
-                    borderColor: "#22d3ee",
-                    backgroundColor: "rgba(34, 211, 238, 0.08)",
+                    borderColor: "#00FF41",
+                    backgroundColor: "rgba(0, 255, 65, 0.06)",
                     borderWidth: 1.75,
                     tension: 0.2,
                     pointRadius: 0,
@@ -117,8 +117,8 @@ function initCharts() {
                 {
                     label: "RAM %",
                     data: [],
-                    borderColor: "#a855f7",
-                    backgroundColor: "rgba(168, 85, 247, 0.06)",
+                    borderColor: "#22C55E",
+                    backgroundColor: "rgba(34, 197, 94, 0.04)",
                     borderWidth: 1.75,
                     tension: 0.2,
                     pointRadius: 0,
@@ -140,8 +140,8 @@ function initCharts() {
                 {
                     label: "App Response Time (ms)",
                     data: [],
-                    borderColor: "#a855f7",
-                    backgroundColor: "rgba(168, 85, 247, 0.08)",
+                    borderColor: "#00FF41",
+                    backgroundColor: "rgba(0, 255, 65, 0.06)",
                     borderWidth: 1.75,
                     tension: 0.2,
                     pointRadius: 0,

@@ -139,6 +139,20 @@ http://127.0.0.1:5001
 
 ---
 
+## Consent & Privacy Controls
+
+ServerVista requires explicit user consent before collecting or storing any system metrics:
+
+- **First-Run Consent**: On first launch, a welcome screen explains what is collected, why, where it is stored (`instance/servervista.db`), and the 24-hour retention policy. No telemetry is collected until you click **Allow Monitoring**.
+- **Privacy Settings Panel**: Click **Privacy** in the top bar anytime to:
+  - **Pause / Resume Monitoring** (immediately stops/starts the background collector)
+  - **Change Consent** (**Allow Monitoring** or **Decline**)
+  - **Delete All History** or **Pause & Delete** (with confirmation)
+  - **Toggle Matrix Rain** (subtle background animation, respects `prefers-reduced-motion`)
+  - **Inspect** collected data categories and local storage/retention settings
+
+---
+
 ## Running Tests
 
 ```bash

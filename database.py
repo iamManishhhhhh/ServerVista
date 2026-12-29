@@ -38,9 +38,10 @@ def parse_utc_iso(timestamp: str) -> datetime:
 
 
 def get_connection(db_path: Path | str = DEFAULT_DB_PATH) -> sqlite3.Connection:
-    """Open a SQLite connection with dict-like row access."""
+    """Open a SQLite connection with WAL mode and dict-like row access."""
     conn = sqlite3.connect(str(db_path), timeout=5.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode = WAL;")
     return conn
 
 
@@ -109,7 +110,7 @@ def insert_reading(
 
 
 def get_latest_reading(db_path: Path | str = DEFAULT_DB_PATH) -> dict | None:
-    """Return the most recent system reading, or None if no readings exist."""
+    """Return the most recently inserted system reading, or None if none exist."""
     with closing(get_connection(db_path)) as conn:
         row = conn.execute(
             """
@@ -118,11 +119,58 @@ def get_latest_reading(db_path: Path | str = DEFAULT_DB_PATH) -> dict | None:
                    disk_percent, disk_used_bytes, disk_total_bytes,
                    uptime_seconds, response_time_ms
             FROM system_readings
-            ORDER BY timestamp DESC, id DESC
+            ORDER BY id DESC
             LIMIT 1;
             """
         ).fetchone()
     return dict(row) if row else None
+
+
+def get_privacy_settings(db_path: Path | str = DEFAULT_DB_PATH) -> dict:
+    """Return the persisted user consent and monitoring pause settings."""
+    with closing(get_connection(db_path)) as conn:
+        row = conn.execute(
+            "SELECT consent_status, monitoring_paused, updated_at FROM privacy_settings WHERE id = 1;"
+        ).fetchone()
+    if row is None:
+        return {"consent_status": "pending", "monitoring_paused": False, "updated_at": utc_now_iso()}
+    return {
+        "consent_status": row["consent_status"],
+        "monitoring_paused": bool(row["monitoring_paused"]),
+        "updated_at": row["updated_at"],
+    }
+
+
+def update_privacy_settings(
+    consent_status: str | None = None,
+    monitoring_paused: bool | None = None,
+    db_path: Path | str = DEFAULT_DB_PATH,
+) -> dict:
+    """Update user consent or pause state and return the saved settings."""
+    current = get_privacy_settings(db_path=db_path)
+    new_consent = consent_status if consent_status is not None else current["consent_status"]
+    new_paused = int(monitoring_paused) if monitoring_paused is not None else int(current["monitoring_paused"])
+    now_ts = utc_now_iso()
+
+    with closing(get_connection(db_path)) as conn:
+        with conn:
+            conn.execute(
+                """
+                UPDATE privacy_settings
+                SET consent_status = ?, monitoring_paused = ?, updated_at = ?
+                WHERE id = 1;
+                """,
+                (new_consent, new_paused, now_ts),
+            )
+    return get_privacy_settings(db_path=db_path)
+
+
+def delete_all_readings(db_path: Path | str = DEFAULT_DB_PATH) -> int:
+    """Delete all stored telemetry readings and return the count removed."""
+    with closing(get_connection(db_path)) as conn:
+        with conn:
+            cursor = conn.execute("DELETE FROM system_readings;")
+    return cursor.rowcount
 
 
 def get_history_readings(
