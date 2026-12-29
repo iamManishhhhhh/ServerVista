@@ -1,5 +1,7 @@
 # ServerVista
 
+[Live Vercel portfolio demo](https://servervista-portfolio-demo.vercel.app) · [Demo source and limitations](vercel-demo/README.md)
+
 ![ServerVista Matrix-themed dashboard](docs/dashboard.jpg)
 
 [Watch the 52-second demo](docs/ServerVista-Portfolio-Demo.mp4) · [Portfolio demo script and interview notes](docs/portfolio-demo.md)
