@@ -339,3 +339,27 @@ def test_delete_all_history_and_all_unavailable_readiness(client, db_path):
     ready_res = client.get("/api/ready")
     assert ready_res.status_code == 503
     assert ready_res.get_json()["reason"] == "all_metrics_unavailable"
+
+
+
+def test_in_flight_collection_discarded_when_paused(monkeypatch, db_path):
+    app = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False})
+    c = app.test_client()
+    c.post("/api/privacy/consent", json={"consent": "allowed"})
+    c.delete("/api/history")
+
+    def slow_collect_that_gets_paused(*args, **kwargs):
+        c.post("/api/privacy/pause")
+        return _sample_reading()
+
+    monkeypatch.setattr(app_module, "collect_system_metrics", slow_collect_that_gets_paused)
+    result = collect_and_store_reading(app)
+    assert result is None
+    assert get_history_readings(utc_ago_iso(60), db_path=db_path) == []
+
+
+def test_retention_config_reflected_in_privacy_api(db_path):
+    app = create_app({"DATABASE": db_path, "ENABLE_COLLECTOR_THREAD": False, "RETENTION_HOURS": 48})
+    c = app.test_client()
+    data = c.get("/api/privacy").get_json()
+    assert data["retention_hours"] == 48

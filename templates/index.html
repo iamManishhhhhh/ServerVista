@@ -42,7 +42,7 @@
         <section class="overview-header" aria-label="System overview and controls">
             <div class="overview-title">
                 <h1>System Overview</h1>
-                <p class="overview-subtitle">
+                <p class="overview-subtitle" id="system-overview-subtitle">
                     {{ system.os }} {{ system.os_release }} &bull; {{ system.architecture }} &bull;
                     {% if system.cpu_cores_logical %}{{ system.cpu_cores_logical }} logical cores{% elif system.cpu_cores_physical %}{{ system.cpu_cores_physical }} physical cores{% else %}Cores N/A{% endif %}
                     &bull; Disk {{ system.disk_mount }}
@@ -72,7 +72,7 @@
             <div class="consent-details">
                 <div><strong>Collected:</strong> CPU %, RAM usage, Disk usage, OS uptime, hostname/OS, and local Flask response time.</div>
                 <div><strong>Not collected:</strong> Personal files, browsing history, passwords, or unrelated user data.</div>
-                <div><strong>Storage &amp; Retention:</strong> Stored locally in <code>instance/servervista.db</code> and automatically pruned after 24 hours.</div>
+                <div><strong>Storage &amp; Retention:</strong> <span id="consent-retention-text">Stored locally in <code>instance/servervista.db</code> and automatically pruned after 24 hours.</span></div>
             </div>
             <div class="consent-actions">
                 <button type="button" id="consent-allow-btn" class="btn-accent">Allow Monitoring</button>

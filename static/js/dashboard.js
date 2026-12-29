@@ -89,6 +89,13 @@ function setStatusTag(elementId, value, warnAt, critAt) {
 function renderMetrics(system, reading) {
     if (system && system.hostname) {
         document.getElementById("system-hostname").textContent = system.hostname;
+        const subtitle = document.getElementById("system-overview-subtitle");
+        if (subtitle) {
+            const coresText = system.cpu_cores_logical
+                ? `${system.cpu_cores_logical} logical cores`
+                : (system.cpu_cores_physical ? `${system.cpu_cores_physical} physical cores` : "Cores N/A");
+            subtitle.textContent = `${system.os} ${system.os_release} • ${system.architecture} • ${coresText} • Disk ${system.disk_mount}`;
+        }
     }
     if (!reading) {
         return;
@@ -216,6 +223,10 @@ async function refreshPrivacy() {
         }
         if (storageInfo) {
             storageInfo.textContent = `Stored locally in ${data.storage_location} • ${data.retention_hours}h retention • ${data.collection_interval_seconds}s interval`;
+        }
+        const consentRetention = document.getElementById("consent-retention-text");
+        if (consentRetention) {
+            consentRetention.textContent = `Stored locally in ${data.storage_location} and automatically pruned after ${data.retention_hours} hours.`;
         }
         return data;
     } catch (error) {

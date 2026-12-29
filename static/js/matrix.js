@@ -1,6 +1,6 @@
 /**
  * Subtle, low-CPU Matrix rain background for ServerVista.
- * Automatically disabled when the user prefers reduced motion.
+ * Supports live enable/disable toggling and respects prefers-reduced-motion.
  */
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -9,23 +9,14 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
     }
 
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const disabledByUser = localStorage.getItem("servervista_matrix_rain") === "off";
-    if (reducedMotion.matches || disabledByUser) {
-        canvas.classList.add("hidden");
-        return;
-    }
-
-    window.setMatrixRainEnabled = function (enabled) {
-        localStorage.setItem("servervista_matrix_rain", enabled ? "on" : "off");
-        canvas.classList.toggle("hidden", !enabled || reducedMotion.matches);
-    };
-
     const ctx = canvas.getContext("2d");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const chars = "01";
     const fontSize = 14;
     let columns = 0;
     let drops = [];
+    let rafId = null;
+    let lastFrame = 0;
 
     function resize() {
         canvas.width = window.innerWidth;
@@ -34,12 +25,9 @@ document.addEventListener("DOMContentLoaded", () => {
         drops = Array.from({ length: columns }, () => Math.floor(Math.random() * -30));
     }
 
-    resize();
-    window.addEventListener("resize", resize);
-
-    let lastFrame = 0;
     function draw(now) {
-        if (reducedMotion.matches) {
+        if (reducedMotion.matches || localStorage.getItem("servervista_matrix_rain") === "off") {
+            rafId = null;
             return;
         }
         if (now - lastFrame > 70) {
@@ -59,8 +47,29 @@ document.addEventListener("DOMContentLoaded", () => {
                 drops[i]++;
             }
         }
-        requestAnimationFrame(draw);
+        rafId = requestAnimationFrame(draw);
     }
 
-    requestAnimationFrame(draw);
+    function syncAnimation() {
+        const disabled = reducedMotion.matches || localStorage.getItem("servervista_matrix_rain") === "off";
+        canvas.classList.toggle("hidden", disabled);
+        if (disabled) {
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+        } else if (rafId === null) {
+            resize();
+            rafId = requestAnimationFrame(draw);
+        }
+    }
+
+    window.setMatrixRainEnabled = function (enabled) {
+        localStorage.setItem("servervista_matrix_rain", enabled ? "on" : "off");
+        syncAnimation();
+    };
+
+    window.addEventListener("resize", resize);
+    reducedMotion.addEventListener("change", syncAnimation);
+    syncAnimation();
 });
