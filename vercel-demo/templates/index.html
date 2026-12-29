@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ServerVista | Portfolio Demo</title>
+<title>ServerVista | Runtime Overview</title>
 <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
@@ -13,13 +13,14 @@
 <canvas id="matrix-bg" aria-hidden="true"></canvas>
 <header><strong>▣ ServerVista</strong><span id="status" role="status">Monitoring off</span></header>
 <main>
-<p class="eyebrow">PORTFOLIO DEMO / VERCEL</p>
+<p class="eyebrow">RUNTIME / VERCEL</p>
 <h1>Runtime overview</h1>
 <p class="sub">Real, on-demand measurements of the Vercel function handling each request.</p>
 <section class="panel">
 <h2>Monitoring consent</h2>
-<p>Enable sampling of the current function process. Readings stay in this browser tab until you clear them or close the page. Requests can reach different function instances, so points may describe different processes. This demo does not monitor your computer.</p>
-<div class="actions"><button id="toggle">Enable monitoring</button><button id="clear">Clear history</button><button id="export">Export CSV</button><button id="rain">Toggle Matrix rain</button></div>
+<p>Enable sampling of the current function process. Readings stay in this browser tab until you clear them or close the page. Requests can reach different function instances, so points may describe different processes. This page does not monitor your computer.</p>
+<div class="actions"><button id="toggle">Enable monitoring</button><button id="clear">Clear history</button><button id="export">Export CSV</button><button id="rain" aria-pressed="false" aria-describedby="rain-note">Matrix rain: Off</button></div>
+<p id="rain-note" class="sub">Decorative background animation.</p>
 </section>
 <section class="metrics" aria-label="Latest measurements">
 <article><label>Process CPU</label><strong id="cpu">—</strong></article>
@@ -27,7 +28,7 @@
 <article><label>Process uptime</label><strong id="uptime">—</strong></article>
 <article><label>Sample duration</label><strong id="duration">—</strong></article>
 </section>
-<section class="panel"><h2>Session history</h2><p class="sub">Samples collected while monitoring is enabled. Up to 180 points per tab.</p><div class="chart"><canvas id="chart"></canvas></div><p id="chart-note" class="sub">Enable monitoring to begin.</p></section>
+<section class="panel"><h2>Session history</h2><p class="sub">Samples collected while monitoring is enabled. Up to 180 points per tab.</p><div class="chart"><canvas id="chart" role="img" aria-label="Session CPU percentage and memory in MiB chart"></canvas></div><p id="chart-note" class="sub">Enable monitoring to begin.</p></section>
 </main>
 </body>
 </html>

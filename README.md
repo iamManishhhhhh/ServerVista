@@ -1,6 +1,6 @@
 # ServerVista
 
-[Live Vercel portfolio demo](https://servervista-portfolio-demo.vercel.app) · [Demo source and limitations](vercel-demo/README.md)
+[Live ServerVista](https://servervista.vercel.app/) · [Hosted version and limitations](vercel-demo/README.md)
 
 ![ServerVista Matrix-themed dashboard](docs/dashboard.jpg)
 
@@ -11,6 +11,27 @@
 It monitors the actual computer running ServerVista—no simulated numbers, no random data, and no fake hosts.
 
 ---
+
+## Hosted dashboard on Vercel
+
+The [live dashboard](https://servervista.vercel.app/) samples the Python function
+handling each request after the visitor enables monitoring. It shows process CPU,
+memory in MiB, process uptime, and sample duration. The session chart plots CPU and
+memory on separate axes. CSV export includes the current tab's samples.
+
+The Matrix rain is decorative. Its On/Off setting is saved in browser storage,
+and the animation respects the system's reduced-motion preference.
+
+The hosted version keeps at most 180 samples in the current tab's memory. It
+does not monitor the visitor's computer or provide persistent SQLite history.
+Requests may reach different function instances. For continuous local collection,
+use the full application below.
+
+Run the hosted frontend tests from `vercel-demo` with:
+
+```bash
+node --test tests/frontend.test.cjs
+```
 
 ## Why ServerVista Exists
 

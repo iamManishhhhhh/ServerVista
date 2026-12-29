@@ -1,4 +1,4 @@
-"""ServerVista's on-demand, session-only Vercel portfolio demo."""
+"""ServerVista's on-demand, session-only Vercel dashboard."""
 import os
 import time
 
