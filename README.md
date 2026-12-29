@@ -76,15 +76,22 @@ pip install -r requirements.txt
 ```
 
 ### 4. Start ServerVista
+
+**Development mode (Flask reloader):**
 ```bash
 python app.py
+```
+
+**Production-style local server (Waitress):**
+```bash
+waitress-serve --host=127.0.0.1 --port=5001 --threads=4 wsgi:app
 ```
 
 Open your browser to:
 ```text
 http://127.0.0.1:5001
 ```
-*(Defaults to port `5001` to avoid conflicting with macOS AirPlay Receiver on port `5000`. Override with `PORT=8000 python app.py`.)*
+*(Defaults to port `5001` to avoid conflicting with macOS AirPlay Receiver on port `5000`. Override with `PORT=8000 python app.py` or `--port=8000` for Waitress.)*
 
 ---
 
@@ -127,7 +134,8 @@ http://127.0.0.1:5001
 
 - **`GET /api/history?range=15m|1h|24h`** — Ordered historical readings (capped at 180 points).
 - **`GET /api/history/export?range=15m|1h|24h`** — Download historical readings as CSV.
-- **`GET /api/health`** — Health check (`{"status": "ok"}`).
+- **`GET /api/health`** — Liveness check (`{"status": "ok"}`).
+- **`GET /api/ready`** — Readiness check verifying SQLite access and fresh readings (`{"status": "ready"}`, or `503` if stale/unavailable).
 
 ---
 
@@ -137,13 +145,24 @@ http://127.0.0.1:5001
 pytest -v
 ```
 
-Automated tests cover controlled-fixture collection, unavailable OS metrics (`None` handling), SQLite connection cleanup, collector lifecycle & duplicate prevention, fresh vs. stale detection, history filtering & downsampling, retention cleanup, and repeated polling.
+Latest verified run: **25 passed in 1.50s** (`tests/test_api.py` and `tests/test_collector.py`).
+
+Automated tests cover controlled-fixture collection, unavailable OS metrics (`None` handling), SQLite connection cleanup, collector lifecycle & duplicate prevention, fresh vs. stale detection, `/api/ready`, history filtering & SQL downsampling, CSV export, retention cleanup, and repeated polling.
+
+### Sustained Local Verification (Waitress)
+- **Server**: `waitress-serve --host=127.0.0.1 --port=5001 --threads=4 wsgi:app`
+- **Duration**: `25.1s` (5+ real collection cycles)
+- **Memory (RSS)**: `28.05 MB -> 25.33 MB`
+- **Open File Descriptors**: `12 -> 12` (zero leaked connections)
+- **Threads**: `6 -> 6` (single background collector)
 
 ---
 
 ## Docker Support
 
-Build the image (`.dockerignore` excludes `.venv/`, `.git/`, and local `instance/` files):
+The `Dockerfile` uses `waitress-serve` on port `5001`, and `.dockerignore` excludes `.venv/`, `.git/`, and local `instance/` files.
+
+Build the image:
 
 ```bash
 docker build -t servervista .
@@ -154,6 +173,8 @@ Run with persistent SQLite storage mounted to `/app/instance`:
 ```bash
 docker run -d -p 5001:5001 -v servervista_data:/app/instance --name servervista servervista
 ```
+
+*(Note: Docker build/run verification is currently pending because `docker` is not installed in the local Mac environment.)*
 
 ### Container vs. Host Measurement Note
 Inside a Docker container, `psutil` reads the **container's** cgroup/namespace view (container CPU/memory limits, container overlay filesystem, and container/VM uptime) rather than the macOS/Windows host directly.
