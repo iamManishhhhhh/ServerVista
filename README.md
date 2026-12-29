@@ -1,5 +1,7 @@
 # ServerVista
 
+![ServerVista Matrix-themed dashboard](docs/dashboard.jpg)
+
 [Watch the 52-second demo](docs/ServerVista-Portfolio-Demo.mp4) · [Portfolio demo script and interview notes](docs/portfolio-demo.md)
 
 **ServerVista** is a real-time local server performance monitoring dashboard built with **Python**, **Flask**, **SQLite**, **psutil**, **HTML/CSS/JavaScript**, and **Chart.js**.
