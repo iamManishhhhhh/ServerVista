@@ -28,30 +28,33 @@ async function loadService() {
   if (window.supabase?.createClient) {
     oauthClient = window.supabase.createClient(service.supabase_url, service.supabase_anon_key, {
       auth: {storage: window.sessionStorage, storageKey: 'servervista_oauth', persistSession: true,
-        autoRefreshToken: false, detectSessionInUrl: false, flowType: 'implicit'}
+        autoRefreshToken: false, detectSessionInUrl: true, flowType: 'implicit'}
     });
-    const accessToken = recovery.get('access_token');
-    const refreshToken = recovery.get('refresh_token');
-    if (accessToken && refreshToken) {
-      try {
-        const {data, error} = await oauthClient.auth.setSession({access_token: accessToken, refresh_token: refreshToken});
-        if (error) throw error;
-        if (data.session) saveSession(data.session);
-        history.replaceState(null, '', location.pathname + location.search);
-      } catch (error) {
-        setMessage('auth-message', error.message || 'Social sign-in failed. Try again.');
-      }
-    } else if (recovery.get('error_description')) {
+    if (recovery.get('error_description')) {
       setMessage('auth-message', recovery.get('error_description'));
       history.replaceState(null, '', location.pathname + location.search);
+    } else {
+      try {
+        // Let Supabase consume the OAuth callback and persist its session first.
+        const {data, error} = await oauthClient.auth.getSession();
+        if (error) throw error;
+        if (data.session) saveSession(data.session);
+        if (recovery.has('access_token')) history.replaceState(null, '', location.pathname + location.search);
+      } catch (error) {
+        setMessage('auth-message', error.message || 'Social sign-in failed. Try again.');
+        if (recovery.has('access_token')) history.replaceState(null, '', location.pathname + location.search);
+      }
     }
   }
   const saved = sessionStorage.getItem(sessionKey);
-  if (saved) {
+  if (saved && !accountSession) {
     try { accountSession = JSON.parse(saved); } catch (_) { sessionStorage.removeItem(sessionKey); }
   }
-  if (accountSession?.refresh_token) {
-    try { await refreshSession(); } catch (_) { clearSession(); }
+  if (accountSession?.refresh_token && (!accountSession.expires_at || accountSession.expires_at <= Math.floor(Date.now() / 1000) + 30)) {
+    try { await refreshSession(); } catch (error) {
+      clearSession();
+      setMessage('auth-message', error.message || 'Your sign-in expired. Please sign in again.');
+    }
   }
   showAccountState();
 }
