@@ -15,17 +15,20 @@ It monitors the actual computer running ServerVista—no simulated numbers, no r
 ## Hosted dashboard on Vercel
 
 The [live dashboard](https://servervista.vercel.app/) samples the Python function
-handling each request after the visitor enables monitoring. It shows process CPU,
-memory in MiB, process uptime, and sample duration. The session chart plots CPU and
-memory on separate axes. CSV export includes the current tab's samples.
+handling each request after the visitor enables monitoring. With its PostgreSQL
+connection configured, it saves shared readings for the 15m, 1h and 24h history
+filters and exports the selected range as CSV. The hosted demo keeps a rolling
+24 hours of readings and limits writes across visitors.
 
 The Matrix rain is decorative. Its On/Off setting is saved in browser storage,
 and the animation respects the system's reduced-motion preference.
 
-The hosted version keeps at most 180 samples in the current tab's memory. It
-does not monitor the visitor's computer or provide persistent SQLite history.
-Requests may reach different function instances. For continuous local collection,
-use the full application below.
+The hosted version measures the Vercel function, not the visitor's computer.
+Visitors who enable monitoring contribute readings to a shared chart that is
+visible to anyone with the public link. Requests may reach different function
+instances. Its database setup and hosted limitations are documented in
+[`vercel-demo/README.md`](vercel-demo/README.md). For continuous monitoring of
+your own computer, use the full local application below.
 
 Run the hosted frontend tests from `vercel-demo` with:
 

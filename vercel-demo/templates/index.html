@@ -4,10 +4,10 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ServerVista | Runtime Overview</title>
 <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='history-1') }}">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
 <script src="{{ url_for('static', filename='matrix.js') }}" defer></script>
-<script src="{{ url_for('static', filename='demo.js') }}" defer></script>
+<script src="{{ url_for('static', filename='demo.js', v='history-1') }}" defer></script>
 </head>
 <body>
 <canvas id="matrix-bg" aria-hidden="true"></canvas>
@@ -18,8 +18,8 @@
 <p class="sub">Real, on-demand measurements of the Vercel function handling each request.</p>
 <section class="panel">
 <h2>Monitoring consent</h2>
-<p>Enable sampling of the current function process. Readings stay in this browser tab until you clear them or close the page. Requests can reach different function instances, so points may describe different processes. This page does not monitor your computer.</p>
-<div class="actions"><button id="toggle">Enable monitoring</button><button id="clear">Clear history</button><button id="export">Export CSV</button><button id="rain" aria-pressed="false" aria-describedby="rain-note">Matrix rain: Off</button></div>
+<p>Enable sampling to save CPU, memory, uptime and sample duration readings for the Vercel function to shared history. Readings are visible to anyone with this public link and kept for 24 hours. Requests may reach different function instances. This page does not monitor your computer.</p>
+<div class="actions"><button id="toggle">Enable monitoring</button><button id="export">Export selected range CSV</button><button id="rain" aria-pressed="false" aria-describedby="rain-note">Matrix rain: Off</button></div>
 <p id="rain-note" class="sub">Decorative background animation.</p>
 </section>
 <section class="metrics" aria-label="Latest measurements">
@@ -28,7 +28,7 @@
 <article><label>Process uptime</label><strong id="uptime">—</strong></article>
 <article><label>Sample duration</label><strong id="duration">—</strong></article>
 </section>
-<section class="panel"><h2>Session history</h2><p class="sub">Samples collected while monitoring is enabled. Up to 180 points per tab.</p><div class="chart"><canvas id="chart" role="img" aria-label="Session CPU percentage and memory in MiB chart"></canvas></div><p id="chart-note" class="sub">Enable monitoring to begin.</p></section>
+<section class="panel"><div class="history-heading"><div><h2>Saved history</h2><p class="sub">Persistent shared readings, retained for 24 hours.</p></div><div class="range-actions" role="group" aria-label="History time range"><button class="range-btn active" type="button" data-range="15m" aria-pressed="true">15m</button><button class="range-btn" type="button" data-range="1h" aria-pressed="false">1h</button><button class="range-btn" type="button" data-range="24h" aria-pressed="false">24h</button></div></div><div class="chart"><canvas id="chart" role="img" aria-label="Saved CPU percentage and memory in MiB history chart"></canvas></div><p id="chart-note" class="sub">Enable monitoring to add saved readings.</p></section>
 </main>
 </body>
 </html>
