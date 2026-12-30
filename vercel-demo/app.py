@@ -136,6 +136,12 @@ def export_readings(window):
 
 @app.get("/")
 def index():
+    # New visitors should land on the account flow before they can enroll devices.
+    return render_template("devices.html")
+
+
+@app.get("/runtime")
+def runtime_demo():
     return render_template("index.html")
 
 
