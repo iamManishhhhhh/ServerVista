@@ -14,6 +14,7 @@ processes would start one collector per worker.
 import atexit
 import csv
 from datetime import datetime, timezone
+import hmac
 import io
 import math
 import os
@@ -131,10 +132,27 @@ def create_app(test_config: dict | None = None) -> Flask:
         RETENTION_HOURS=default_retention,
         PRUNE_EVERY_N_TICKS=PRUNE_EVERY_N_TICKS,
         STALE_AFTER_SECONDS=None,
+        ACCESS_USERNAME=os.environ.get("SERVERVISTA_ACCESS_USERNAME", "servervista"),
+        ACCESS_PASSWORD=os.environ.get("SERVERVISTA_ACCESS_PASSWORD", ""),
+        REQUIRE_ACCESS_AUTH=(
+            os.environ.get("SERVERVISTA_REQUIRE_AUTH", "").lower()
+            in {"1", "true", "yes", "on"}
+            or os.environ.get("HOST", "127.0.0.1")
+            not in {"127.0.0.1", "localhost", "::1"}
+        ),
     )
 
     if test_config:
         app.config.update(test_config)
+
+    if app.config["REQUIRE_ACCESS_AUTH"] and not app.config["ACCESS_PASSWORD"]:
+        raise RuntimeError(
+            "SERVERVISTA_ACCESS_PASSWORD is required when SERVERVISTA_REQUIRE_AUTH is enabled."
+        )
+    if app.config["REQUIRE_ACCESS_AUTH"] and len(app.config["ACCESS_PASSWORD"]) < 16:
+        raise RuntimeError(
+            "SERVERVISTA_ACCESS_PASSWORD must be at least 16 characters when auth is required."
+        )
 
     interval = _validate_positive_number(app.config["COLLECTION_INTERVAL"], "COLLECTION_INTERVAL")
     retention = _validate_positive_number(app.config["RETENTION_HOURS"], "RETENTION_HOURS")
@@ -148,6 +166,30 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.config["COLLECTION_INTERVAL"] = interval
     app.config["RETENTION_HOURS"] = retention
     app.config["PRUNE_EVERY_N_TICKS"] = prune_every
+
+    @app.before_request
+    def require_access_auth():
+        """Protect the dashboard and its telemetry/control APIs when configured."""
+        if request.endpoint == "api_health":
+            return None
+        password = app.config["ACCESS_PASSWORD"]
+        if not password:
+            return None
+        credentials = request.authorization
+        username_ok = bool(credentials) and hmac.compare_digest(
+            (credentials.username or "").encode("utf-8"),
+            app.config["ACCESS_USERNAME"].encode("utf-8"),
+        )
+        password_ok = bool(credentials) and hmac.compare_digest(
+            (credentials.password or "").encode("utf-8"), password.encode("utf-8")
+        )
+        if username_ok and password_ok:
+            return None
+        response = jsonify({"error": "Authentication required."})
+        response.status_code = 401
+        response.headers["WWW-Authenticate"] = 'Basic realm="ServerVista", charset="UTF-8"'
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     db_path = app.config["DATABASE"]
     init_db(db_path)

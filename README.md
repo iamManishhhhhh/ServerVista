@@ -266,8 +266,20 @@ Docker uses the same server. To persist readings across container replacement:
 
 ```bash
 docker build -t servervista .
-docker run --rm -p 127.0.0.1:5001:5001 -v servervista-data:/app/instance servervista
+docker run --rm -p 127.0.0.1:5001:5001 \
+  -e SERVERVISTA_ACCESS_PASSWORD='replace-with-a-long-random-password' \
+  -v servervista-data:/app/instance servervista
 ```
+
+The container requires `SERVERVISTA_ACCESS_PASSWORD` and protects the dashboard,
+telemetry APIs, and controls with HTTP Basic authentication (username defaults to
+`servervista`; set `SERVERVISTA_ACCESS_USERNAME` to change it). The required
+password must be at least 16 characters. The process health
+endpoint remains available for container health checks. For any deployment that
+can be reached beyond the machine, put it behind HTTPS; Basic authentication does
+not encrypt traffic by itself. `serve.py` refuses non-local listeners without a
+password. For a WSGI server, set `SERVERVISTA_REQUIRE_AUTH=1` and
+`SERVERVISTA_ACCESS_PASSWORD` before importing `wsgi:app`.
 
 CSV export streams all readings in the selected window. Chart responses use
 downsampling and retain the first and last reading when the point limit is at
