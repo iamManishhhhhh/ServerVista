@@ -2,21 +2,41 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ServerVista | Your devices</title>
+<title>ServerVista — Your private system dashboard</title>
 <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='accounts-1') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='devices.css', v='accounts-1') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='account-dashboard-1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='devices.css', v='accounts-2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='account-dashboard-2') }}">
 <script src="{{ url_for('static', filename='matrix.js') }}" defer></script>
-<script src="{{ url_for('static', filename='devices.js', v='accounts-1') }}" defer></script>
+<script src="{{ url_for('static', filename='devices.js', v='accounts-2') }}" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
-<script src="{{ url_for('static', filename='account-charts.js', v='account-dashboard-1') }}" defer></script>
+<script src="{{ url_for('static', filename='account-charts.js', v='account-dashboard-2') }}" defer></script>
 </head>
 <body>
 <canvas id="matrix-bg" aria-hidden="true"></canvas>
 <header class="topbar"><div class="topbar-inner"><div class="brand"><span class="brand-name">▣ ServerVista</span><span class="brand-host" id="system-hostname">No device selected</span></div><div class="topbar-right"><span id="last-updated">Not synced</span><span id="account-status" role="status">Checking setup…</span><button type="button" id="privacy-toggle-btn" class="btn-export" aria-expanded="false" aria-controls="privacy-panel" hidden>Privacy</button><button type="button" id="signout" class="btn-export" hidden>Sign out</button><a class="runtime-link" href="/runtime">Runtime demo</a><span class="live-badge" id="live-indicator"><span class="pulse-dot"></span><span id="live-text">Waiting</span></span></div></div></header>
 <main class="container">
-<section id="welcome-block"><p class="eyebrow">YOUR MACHINES / PRIVATE HISTORY</p><h1>Your devices</h1><p class="sub">Sign in to connect a computer. Its agent sends the metrics you approve; only your account can read its history.</p></section>
+<section id="welcome-block" class="welcome-stage">
+  <div class="welcome-copy">
+    <p class="eyebrow"><span class="eyebrow-mark"></span> SERVERVISTA / PRIVATE MONITORING</p>
+    <h1>Every machine.<br><span>One clear view.</span></h1>
+    <p class="welcome-lede">Keep an eye on the computers you care about, from one private dashboard.</p>
+    <div class="welcome-features"><div><span class="feature-icon">01</span><div><strong>Your devices, together</strong><p>Connect Mac, Windows, or Linux and switch between them in seconds.</p></div></div><div><span class="feature-icon">02</span><div><strong>Metrics that are actually yours</strong><p>See CPU, memory, disk, and uptime from your own machines.</p></div></div><div><span class="feature-icon">03</span><div><strong>Private by account</strong><p>Your readings stay attached to your account, with simple controls to pause or delete.</p></div></div></div>
+    <div class="welcome-preview"><div class="preview-top"><span><i></i> DEVICE OVERVIEW</span><span>READY WHEN YOU ARE</span></div><div class="preview-stats"><div><span>CPU</span><strong>Live</strong></div><div><span>MEMORY</span><strong>Tracked</strong></div><div><span>HISTORY</span><strong>24 hours</strong></div></div><div class="preview-line"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
+  </div>
+  <section class="panel auth-card" id="auth-panel" hidden>
+    <div class="auth-card-head"><span class="auth-mark">▣</span><p class="auth-kicker">YOUR SERVERVISTA ACCOUNT</p><h2 id="auth-heading">Create your account</h2><p id="auth-subtitle">Start with your email. Your device data will be private to you.</p></div>
+    <div class="auth-tabs" role="tablist" aria-label="Account access"><button type="button" class="auth-tab active" id="signup-mode" role="tab" aria-selected="true">Create account</button><button type="button" class="auth-tab" id="signin-mode" role="tab" aria-selected="false">Sign in</button></div>
+    <form id="auth-form" class="auth-form">
+      <label for="email">Email address</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254">
+      <div class="password-label"><label for="password">Password</label><span>At least 8 characters</span></div><input id="password" type="password" autocomplete="new-password" placeholder="Create a password" required minlength="8" maxlength="128">
+      <button type="submit" id="auth-submit" class="auth-submit">Create account <span aria-hidden="true">→</span></button>
+    </form>
+    <button type="button" id="recover-password" class="auth-recover">Forgot password?</button>
+    <p id="auth-message" class="auth-message" role="status"></p>
+    <div class="auth-foot"><span class="lock-mark">▣</span> Your telemetry is visible only to your account.</div>
+  </section>
+</section>
 <section class="panel" id="setup-message" hidden>
   <h2>Account service needs configuration</h2>
   <p>Set <code>SUPABASE_URL</code>, <code>SUPABASE_ANON_KEY</code>, and <code>DATABASE_URL</code> in the Vercel project before enabling user accounts.</p>

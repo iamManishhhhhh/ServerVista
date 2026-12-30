@@ -1,6 +1,7 @@
 const byId = id => document.getElementById(id);
 let service = null, accountSession = null, refreshTimer = null, recoveryAccessToken = null;
 let accountDevices = [], selectedDevice = null, selectedRange = '15m', chartsReady = false;
+let authMode = 'signup';
 const sessionKey = 'servervista_account_session';
 
 function setMessage(id, text) { byId(id).textContent = text || ''; }
@@ -106,27 +107,46 @@ async function signIn() {
   showAccountState();
 }
 
+function setAuthMode(mode) {
+  authMode = mode;
+  const signingUp = mode === 'signup';
+  byId('signup-mode').classList.toggle('active', signingUp);
+  byId('signin-mode').classList.toggle('active', !signingUp);
+  byId('signup-mode').setAttribute('aria-selected', String(signingUp));
+  byId('signin-mode').setAttribute('aria-selected', String(!signingUp));
+  byId('auth-heading').textContent = signingUp ? 'Create your account' : 'Welcome back';
+  byId('auth-subtitle').textContent = signingUp ? 'Start with your email. Your device data will be private to you.' : 'Sign in to see the devices connected to your account.';
+  byId('auth-submit').innerHTML = signingUp ? 'Create account <span aria-hidden="true">→</span>' : 'Sign in <span aria-hidden="true">→</span>';
+  byId('password').autocomplete = signingUp ? 'new-password' : 'current-password';
+  setMessage('auth-message', '');
+}
+
+async function createAccount() {
+  const data = await authRequest('/signup', {
+    email: byId('email').value.trim(), password: byId('password').value
+  });
+  if (data.access_token) {
+    saveSession(data);
+    setMessage('auth-message', 'Account created and signed in.');
+    showAccountState();
+  } else {
+    setAuthMode('signin');
+    setMessage('auth-message', 'Check your email to confirm your account, then sign in.');
+  }
+}
+
 byId('auth-form').addEventListener('submit', async event => {
   event.preventDefault();
-  setMessage('auth-message', 'Signing in…');
-  try { await signIn(); } catch (error) { setMessage('auth-message', error.message); }
+  const signingUp = authMode === 'signup';
+  byId('auth-submit').disabled = true;
+  setMessage('auth-message', signingUp ? 'Creating your account…' : 'Signing in…');
+  try { if (signingUp) await createAccount(); else await signIn(); }
+  catch (error) { setMessage('auth-message', error.message); }
+  finally { byId('auth-submit').disabled = false; }
 });
 
-byId('signup').addEventListener('click', async () => {
-  setMessage('auth-message', 'Creating account…');
-  try {
-    const data = await authRequest('/signup', {
-      email: byId('email').value.trim(), password: byId('password').value
-    });
-    if (data.access_token) {
-      saveSession(data);
-      setMessage('auth-message', 'Account created and signed in.');
-      showAccountState();
-    } else {
-      setMessage('auth-message', 'Check your email to confirm the account, then sign in.');
-    }
-  } catch (error) { setMessage('auth-message', error.message); }
-});
+byId('signup-mode').addEventListener('click', () => setAuthMode('signup'));
+byId('signin-mode').addEventListener('click', () => setAuthMode('signin'));
 
 byId('recover-password').addEventListener('click', async () => {
   const email = byId('email').value.trim();
