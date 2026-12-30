@@ -4,11 +4,14 @@ import io
 import math
 import os
 import time
+import zipfile
 from collections import deque
 from datetime import datetime, timezone
+from pathlib import Path
 
 import psutil
 from flask import Flask, Response, jsonify, render_template, request
+from cloud import register_cloud_routes
 
 app = Flask(__name__)
 RANGES = {"15m": "15 minutes", "1h": "1 hour", "24h": "24 hours"}
@@ -136,6 +139,29 @@ def index():
     return render_template("index.html")
 
 
+@app.get("/downloads/servervista-agent.zip")
+def download_agent():
+    """Package the cross-platform agent included in this deployment."""
+    agent_root = Path(__file__).resolve().parent / "agent"
+    if not (agent_root / "pyproject.toml").is_file():
+        return jsonify(error="Agent package is unavailable in this deployment."), 503
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for source in agent_root.rglob("*"):
+            if source.is_file() and "__pycache__" not in source.parts:
+                bundle.write(source, source.relative_to(agent_root).as_posix())
+    archive.seek(0)
+    return Response(archive.getvalue(), mimetype="application/zip", headers={
+        "Content-Disposition": 'attachment; filename="servervista-agent.zip"',
+        "Cache-Control": "public, max-age=300",
+    })
+
+
+@app.get("/devices")
+def devices_page():
+    return render_template("devices.html")
+
+
 @app.post("/api/snapshot")
 def snapshot():
     body = request.get_json(silent=True)
@@ -216,3 +242,6 @@ def history_export():
     return Response(output.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename=servervista-{window}.csv",
                              "Cache-Control": "no-store"})
+
+
+register_cloud_routes(app, connect_database)
