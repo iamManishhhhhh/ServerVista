@@ -8,6 +8,8 @@ The local ServerVista application remains the full machine monitor. The hosted v
 
 ## Connect persistent storage
 
+For Git-connected Vercel deployments, set the project's Root Directory to `vercel-demo`. Keep the repository connected to its `main` branch so each pushed commit builds the hosted app from this folder.
+
 The database is PostgreSQL. Neon is a suitable free-tier provider for this project. Its current free plan lists 1 GB storage, 100 compute hours per project each month and 5 GB monthly public network transfer. If quotas are exceeded, Neon may suspend compute until the quota resets or the plan changes. Check the [current Neon plan details](https://neon.com/docs/introduction/plans) before relying on the free tier.
 
 1. Create a PostgreSQL project in Neon and copy its pooled connection string.
