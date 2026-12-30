@@ -1,5 +1,5 @@
 const byId = id => document.getElementById(id);
-let service = null, accountSession = null, refreshTimer = null, recoveryAccessToken = null;
+let service = null, accountSession = null, refreshTimer = null, recoveryAccessToken = null, oauthClient = null;
 let accountDevices = [], selectedDevice = null, selectedRange = '15m', chartsReady = false;
 let authMode = 'signup';
 const sessionKey = 'servervista_account_session';
@@ -20,9 +20,31 @@ async function loadService() {
     recoveryAccessToken = recovery.get('access_token');
     byId('auth-panel').hidden = true;
     byId('account-panel').hidden = true;
+    byId('welcome-block').hidden = true;
     byId('recovery-panel').hidden = false;
     byId('account-status').textContent = 'Password reset';
     return;
+  }
+  if (window.supabase?.createClient) {
+    oauthClient = window.supabase.createClient(service.supabase_url, service.supabase_anon_key, {
+      auth: {storage: window.sessionStorage, storageKey: 'servervista_oauth', persistSession: true,
+        autoRefreshToken: false, detectSessionInUrl: false, flowType: 'implicit'}
+    });
+    const accessToken = recovery.get('access_token');
+    const refreshToken = recovery.get('refresh_token');
+    if (accessToken && refreshToken) {
+      try {
+        const {data, error} = await oauthClient.auth.setSession({access_token: accessToken, refresh_token: refreshToken});
+        if (error) throw error;
+        if (data.session) saveSession(data.session);
+        history.replaceState(null, '', location.pathname + location.search);
+      } catch (error) {
+        setMessage('auth-message', error.message || 'Social sign-in failed. Try again.');
+      }
+    } else if (recovery.get('error_description')) {
+      setMessage('auth-message', recovery.get('error_description'));
+      history.replaceState(null, '', location.pathname + location.search);
+    }
   }
   const saved = sessionStorage.getItem(sessionKey);
   if (saved) {
@@ -147,6 +169,21 @@ byId('auth-form').addEventListener('submit', async event => {
 
 byId('signup-mode').addEventListener('click', () => setAuthMode('signup'));
 byId('signin-mode').addEventListener('click', () => setAuthMode('signin'));
+async function startSocialAuth(provider) {
+  if (!service) { setMessage('auth-message', 'Account sign-in is still loading. Try again in a moment.'); return; }
+  if (!oauthClient) { setMessage('auth-message', 'Social sign-in could not load. Refresh and try again.'); return; }
+  const label = provider === 'google' ? 'Google' : 'GitHub';
+  setMessage('auth-message', 'Opening ' + label + '…');
+  try {
+    const {error} = await oauthClient.auth.signInWithOAuth({
+      provider,
+      options: {redirectTo: location.origin + '/'}
+    });
+    if (error) setMessage('auth-message', error.message || label + ' sign-in is unavailable.');
+  } catch (error) { setMessage('auth-message', error.message || label + ' sign-in failed.'); }
+}
+byId('auth-google').addEventListener('click', () => startSocialAuth('google'));
+byId('auth-github').addEventListener('click', () => startSocialAuth('github'));
 
 byId('recover-password').addEventListener('click', async () => {
   const email = byId('email').value.trim();
@@ -403,6 +440,7 @@ byId('signout').addEventListener('click', async () => {
       Authorization: 'Bearer ' + accountSession.access_token
     }});
   } catch (_) { /* Local session still clears. */ }
+  sessionStorage.removeItem('servervista_oauth');
   clearSession();
   byId('devices-list').replaceChildren();
   showAccountState();

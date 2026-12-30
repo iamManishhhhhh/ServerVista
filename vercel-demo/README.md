@@ -21,6 +21,10 @@ This code is the product implementation. It is **not live for accounts until the
 4. Redeploy the Vercel project. Open the homepage, create an account, confirm the email if requested, and sign in. The API creates device tables and indexes in Neon on first use.
 5. Add a device, copy the one-time token, then copy the macOS/Linux or Windows setup block. The setup downloads the agent package from this app and installs it in a Python virtual environment. Paste the token at the hidden prompt and type `YES` to start sending metrics.
 
+### Enable Google and GitHub sign-in
+
+The buttons use Supabase OAuth. In **Supabase → Authentication → Sign In / Providers**, enable Google and GitHub and add each provider's client ID and secret. Create a Google OAuth web client with `https://servervista.vercel.app` as an authorized JavaScript origin. For each provider, set its authorized redirect/callback URI to `https://tgwqtyirocmtirivgkpc.supabase.co/auth/v1/callback`. For GitHub, use `https://servervista.vercel.app` as the OAuth app homepage. Keep `https://servervista.vercel.app/` in Supabase's application redirect allowlist. No provider secret belongs in Vercel or this repository; Supabase stores those credentials.
+
 The hosted database credentials stay on Vercel. Account APIs validate Supabase JWTs server-side and filter device reads, exports, history deletion, and revocation by the authenticated owner. Each account can have up to 10 active devices. The dashboard can show recent CPU/RAM/disk percentages, request a password reset, delete device history, revoke a device, and download 24-hour CSV history. Revoking a device stops future uploads but retains existing readings until normal 24-hour pruning.
 
 This first release does not include self-service account deletion or a background service installer. Users can remove individual devices and their readings; account removal still needs an operator workflow.
