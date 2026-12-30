@@ -78,8 +78,13 @@ def register_cloud_routes(app, connect_database):
                     token_hash TEXT NOT NULL UNIQUE,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                     last_seen TIMESTAMPTZ,
-                    revoked_at TIMESTAMPTZ
+                    revoked_at TIMESTAMPTZ,
+                    monitoring_enabled BOOLEAN NOT NULL DEFAULT TRUE
                 )
+            """)
+            cursor.execute("""
+                ALTER TABLE servervista_devices
+                ADD COLUMN IF NOT EXISTS monitoring_enabled BOOLEAN NOT NULL DEFAULT TRUE
             """)
             cursor.execute("""
                 CREATE INDEX IF NOT EXISTS idx_servervista_devices_owner
@@ -114,7 +119,7 @@ def register_cloud_routes(app, connect_database):
     def owned_device(connection, device_id, user_id):
         with connection.cursor() as cursor:
             cursor.execute("""
-                SELECT id, name, created_at, last_seen, revoked_at
+                SELECT id, name, created_at, last_seen, revoked_at, monitoring_enabled
                 FROM servervista_devices WHERE id = %s AND owner_id = %s
             """, (device_id, user_id))
             return cursor.fetchone()
@@ -139,14 +144,14 @@ def register_cloud_routes(app, connect_database):
                 ensure_device_tables(connection)
                 with connection.cursor() as cursor:
                     cursor.execute("""
-                        SELECT id, name, created_at, last_seen, revoked_at
+                        SELECT id, name, created_at, last_seen, revoked_at, monitoring_enabled
                         FROM servervista_devices WHERE owner_id = %s
                         ORDER BY created_at DESC
                     """, (user_id,))
                     rows = cursor.fetchall()
             items = [{"id": row[0], "name": row[1], "created_at": row[2].isoformat(),
                       "last_seen": row[3].isoformat() if row[3] else None,
-                      "revoked": row[4] is not None} for row in rows]
+                      "revoked": row[4] is not None, "monitoring_enabled": row[5]} for row in rows]
             return jsonify(devices=items)
         except Exception:
             current_app.logger.exception("Could not list the signed-in user's devices")
@@ -211,6 +216,32 @@ def register_cloud_routes(app, connect_database):
             current_app.logger.exception("Could not revoke a device")
             return jsonify(error="Device revocation is temporarily unavailable."), 503
 
+    @app.patch("/api/account/devices/<device_id>/monitoring")
+    def set_device_monitoring(device_id):
+        user_id, error = require_account()
+        if error:
+            return error
+        body = request.get_json(silent=True)
+        enabled = body.get("enabled") if isinstance(body, dict) else None
+        if not isinstance(enabled, bool):
+            return jsonify(error="Monitoring state must be true or false."), 400
+        try:
+            with connect_database() as connection:
+                ensure_device_tables(connection)
+                with connection.cursor() as cursor:
+                    cursor.execute("""
+                        UPDATE servervista_devices SET monitoring_enabled = %s
+                        WHERE id = %s AND owner_id = %s AND revoked_at IS NULL
+                    """, (enabled, device_id, user_id))
+                    changed = cursor.rowcount
+                connection.commit()
+            if not changed:
+                return jsonify(error="Active device not found."), 404
+            return jsonify(monitoring_enabled=enabled)
+        except Exception:
+            current_app.logger.exception("Could not update device monitoring state")
+            return jsonify(error="Monitoring settings are temporarily unavailable."), 503
+
     @app.post("/api/agent/snapshot")
     def agent_snapshot():
         header = request.headers.get("Authorization", "")
@@ -264,12 +295,14 @@ def register_cloud_routes(app, connect_database):
                 ensure_device_tables(connection)
                 with connection.cursor() as cursor:
                     cursor.execute("""
-                        SELECT id, last_seen FROM servervista_devices
+                        SELECT id, last_seen, monitoring_enabled FROM servervista_devices
                         WHERE token_hash = %s AND revoked_at IS NULL FOR UPDATE
                     """, (token_hash,))
                     device = cursor.fetchone()
                     if device is None:
                         return jsonify(error="Device token is invalid or revoked."), 401
+                    if not device[2]:
+                        return jsonify(error="Monitoring is paused for this device."), 409
                     if device[1] and (datetime.now(timezone.utc) - device[1]).total_seconds() < 5:
                         return jsonify(error="Device is sending too frequently."), 429
                     sampled_at = datetime.now(timezone.utc)
@@ -345,6 +378,12 @@ def register_cloud_routes(app, connect_database):
                         FROM filtered GROUP BY bucket ORDER BY bucket
                     """, (device_id, DEVICE_RANGES[window]))
                     rows = cursor.fetchall()
+                    cursor.execute("""
+                        SELECT hostname, os_name FROM servervista_device_readings
+                        WHERE device_id = %s AND sampled_at >= NOW() - %s::interval
+                        ORDER BY sampled_at DESC LIMIT 1
+                    """, (device_id, DEVICE_RANGES[window]))
+                    identity = cursor.fetchone()
             readings = [{"timestamp": row[0], "cpu_percent": float(row[1]) if row[1] is not None else None,
                          "ram_percent": float(row[2]) if row[2] is not None else None,
                          "disk_percent": float(row[3]) if row[3] is not None else None,
@@ -356,7 +395,9 @@ def register_cloud_routes(app, connect_database):
                          "uptime_seconds": round(row[9]) if row[9] is not None else None,
                          "response_time_ms": float(row[10]) if row[10] is not None else None}
                         for row in rows]
-            response = jsonify(readings=readings, range=window)
+            response = jsonify(readings=readings, range=window,
+                               hostname=identity[0] if identity else None,
+                               os_name=identity[1] if identity else None)
             response.headers["Cache-Control"] = "no-store"
             return response
         except Exception:

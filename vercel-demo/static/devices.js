@@ -1,5 +1,6 @@
 const byId = id => document.getElementById(id);
 let service = null, accountSession = null, refreshTimer = null, recoveryAccessToken = null;
+let accountDevices = [], selectedDevice = null, selectedRange = '15m', chartsReady = false;
 const sessionKey = 'servervista_account_session';
 
 function setMessage(id, text) { byId(id).textContent = text || ''; }
@@ -80,9 +81,14 @@ function showAccountState() {
   const signedIn = Boolean(accountSession?.access_token);
   byId('auth-panel').hidden = signedIn;
   byId('account-panel').hidden = !signedIn;
+  byId('signout').hidden = !signedIn;
+  byId('privacy-toggle-btn').hidden = !signedIn;
+  byId('welcome-block').hidden = signedIn;
+  if (signedIn) { byId('privacy-panel').hidden = false; byId('privacy-toggle-btn').setAttribute('aria-expanded', 'true'); }
   byId('account-status').textContent = signedIn ? 'Signed in' : 'Sign in required';
   if (signedIn) {
     byId('signed-in-as').textContent = accountSession.user?.email || 'Signed in';
+    if (!chartsReady && typeof initCharts === 'function') { initCharts(); chartsReady = true; }
     loadDevices();
     clearInterval(refreshTimer);
     refreshTimer = setInterval(loadDevices, 15000);
@@ -127,7 +133,7 @@ byId('recover-password').addEventListener('click', async () => {
   if (!email) { setMessage('auth-message', 'Enter your email address first.'); return; }
   setMessage('auth-message', 'Sending password reset email…');
   try {
-    await authRequest('/recover', {email, redirect_to: location.origin + '/devices'});
+    await authRequest('/recover', {email, redirect_to: location.origin + '/'});
     setMessage('auth-message', 'If an account exists for that email, password reset instructions are on the way.');
   } catch (error) { setMessage('auth-message', error.message); }
 });
@@ -152,78 +158,111 @@ byId('recovery-form').addEventListener('submit', async event => {
 });
 
 function renderDevices(devices) {
+  accountDevices = devices;
   const list = byId('devices-list');
   list.replaceChildren();
+  const picker = byId('device-picker');
+  const activeDevices = devices.filter(device => !device.revoked);
+  const previousId = selectedDevice?.id;
+  picker.replaceChildren();
+  for (const device of activeDevices) {
+    const option = document.createElement('option'); option.value = device.id; option.textContent = device.name;
+    picker.append(option);
+  }
+  selectedDevice = activeDevices.find(device => device.id === previousId) || activeDevices[0] || null;
+  if (selectedDevice) picker.value = selectedDevice.id;
+  byId('revoke-device-btn').disabled = !selectedDevice;
+  byId('delete-history-btn').disabled = !selectedDevice;
+  byId('privacy-status-badge').textContent = selectedDevice ? (!selectedDevice.monitoring_enabled ? 'Paused' : selectedDevice.last_seen ? 'Monitoring enabled' : 'Waiting for device') : 'No active device';
+  for (const id of ['pause-monitoring-btn', 'allow-monitoring-btn', 'pause-delete-btn', 'revoke-device-btn', 'delete-history-btn']) byId(id).disabled = !selectedDevice;
+  if (selectedDevice) {
+    byId('pause-monitoring-btn').disabled = !selectedDevice.monitoring_enabled;
+    byId('allow-monitoring-btn').disabled = selectedDevice.monitoring_enabled;
+  }
+  if (selectedDevice) loadDeviceDashboard(); else clearDashboard();
   if (!devices.length) {
-    const empty = document.createElement('p');
-    empty.className = 'sub'; empty.textContent = 'No devices yet. Add one above, then install the agent.';
+    const empty = document.createElement('p'); empty.className = 'overview-subtitle'; empty.textContent = 'No devices yet. Add one above, then install the agent.';
     list.append(empty); return;
   }
   for (const device of devices) {
     const card = document.createElement('article');
     const title = document.createElement('h3'); title.textContent = device.name;
-    const status = document.createElement('p'); status.className = 'sub';
+    const status = document.createElement('p'); status.className = 'overview-subtitle';
     status.textContent = device.revoked ? 'Revoked' : device.last_seen ? 'Last seen ' + new Date(device.last_seen).toLocaleString() : 'Waiting for first reading';
     card.append(title, status);
     if (!device.revoked) {
-      const actions = document.createElement('div'); actions.className = 'actions';
-      const historyButton = document.createElement('button'); historyButton.type = 'button'; historyButton.textContent = 'View latest metrics';
-      historyButton.addEventListener('click', () => showLatest(device, card));
-      actions.append(historyButton);
-      const exportButton = document.createElement('button'); exportButton.type = 'button'; exportButton.textContent = 'Download 24h CSV';
-      exportButton.addEventListener('click', () => exportHistory(device));
-      actions.append(exportButton);
-      const deleteHistory = document.createElement('button'); deleteHistory.type = 'button'; deleteHistory.textContent = 'Delete history';
-      deleteHistory.addEventListener('click', async () => {
-        if (!confirm('Delete all saved readings for this device? This cannot be undone.')) return;
-        try {
-          await api('/api/account/devices/' + encodeURIComponent(device.id) + '/history', {method: 'DELETE'});
-          setMessage('device-message', 'Device history deleted.');
-          const metrics = card.querySelector('.device-metrics');
-          if (metrics) metrics.textContent = '';
-        } catch (error) { setMessage('device-message', error.message); }
-      });
-      actions.append(deleteHistory);
       const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = 'Revoke device';
       revoke.addEventListener('click', async () => {
         if (!confirm('Revoke this device token? It will stop sending readings.')) return;
         try { await api('/api/account/devices/' + encodeURIComponent(device.id), {method: 'DELETE'}); await loadDevices(); }
         catch (error) { setMessage('device-message', error.message); }
       });
-      actions.append(revoke);
-      const metrics = document.createElement('div'); metrics.className = 'device-metrics'; metrics.setAttribute('aria-live', 'polite');
-      card.append(actions, metrics);
+      const choose = document.createElement('button'); choose.type = 'button'; choose.textContent = 'Open dashboard';
+      choose.addEventListener('click', () => { selectedDevice = device; byId('device-picker').value = device.id; loadDeviceDashboard(); });
+      card.append(choose, revoke);
     }
     list.append(card);
   }
 }
 
-async function showLatest(device, card) {
-  const panel = card.querySelector('.device-metrics');
-  panel.textContent = 'Loading readings…';
+function clearDashboard() {
+  byId('system-hostname').textContent = 'No device selected';
+  byId('system-overview-subtitle').textContent = 'Add a device and run its agent to see system metrics.';
+  for (const id of ['metric-cpu', 'metric-ram', 'metric-disk', 'metric-response', 'metric-uptime']) byId(id).textContent = '—';
+  for (const id of ['tag-cpu', 'tag-ram']) { byId(id).textContent = 'Waiting'; byId(id).classList.add('neutral'); }
+  byId('sub-ram').textContent = '— / —'; byId('sub-disk').textContent = '— / —';
+  byId('disk-progress-fill').style.width = '0%'; byId('disk-progress-track').setAttribute('aria-valuenow', '0');
+  byId('status-banner').classList.add('hidden');
+  if (chartsReady) updateCharts([], selectedRange);
+}
+
+function formatBytes(value) { return value == null ? '—' : (Number(value) / (1024 ** 3)).toFixed(1) + ' GB'; }
+function formatUptime(value) {
+  if (value == null) return '—';
+  const seconds = Math.max(0, Number(value));
+  const days = Math.floor(seconds / 86400), hours = Math.floor(seconds % 86400 / 3600), minutes = Math.floor(seconds % 3600 / 60);
+  return (days ? days + 'd ' : '') + hours + 'h ' + minutes + 'm';
+}
+function setMetricTag(id, value, warning, critical) {
+  const tag = byId(id); tag.classList.remove('warn', 'crit', 'neutral');
+  if (value == null) { tag.textContent = 'Waiting'; tag.classList.add('neutral'); }
+  else if (value >= critical) { tag.textContent = 'Critical'; tag.classList.add('crit'); }
+  else if (value >= warning) { tag.textContent = 'Elevated'; tag.classList.add('warn'); }
+  else tag.textContent = 'Healthy';
+}
+function renderDeviceMetrics(reading, data = {}) {
+  if (!reading) { clearDashboard(); return; }
+  const setPercent = (id, value) => byId(id).textContent = value == null ? '—' : Number(value).toFixed(1) + '%';
+  setPercent('metric-cpu', reading.cpu_percent); setMetricTag('tag-cpu', reading.cpu_percent, 65, 85);
+  setPercent('metric-ram', reading.ram_percent); setMetricTag('tag-ram', reading.ram_percent, 70, 85);
+  setPercent('metric-disk', reading.disk_percent); byId('tag-disk').textContent = selectedDevice?.name || 'Disk';
+  const disk = reading.disk_percent == null ? 0 : Math.min(100, Math.max(0, Number(reading.disk_percent)));
+  byId('disk-progress-fill').style.width = disk + '%'; byId('disk-progress-track').setAttribute('aria-valuenow', String(Math.round(disk)));
+  byId('sub-ram').textContent = formatBytes(reading.ram_available_bytes) + ' available / ' + formatBytes(reading.ram_total_bytes) + ' total';
+  byId('sub-disk').textContent = formatBytes(reading.disk_used_bytes) + ' / ' + formatBytes(reading.disk_total_bytes);
+  byId('metric-response').textContent = reading.response_time_ms == null ? '—' : Number(reading.response_time_ms).toFixed(2) + ' ms';
+  byId('metric-uptime').textContent = formatUptime(reading.uptime_seconds);
+  byId('system-hostname').textContent = selectedDevice?.name || 'Connected device';
+  byId('system-overview-subtitle').textContent = (data.os_name || 'Connected system') + (data.hostname ? ' • ' + data.hostname : '') + ' • latest reading ' + new Date(reading.timestamp).toLocaleTimeString();
+  byId('live-text').textContent = 'Live • 15s';
+  byId('last-updated').textContent = 'Updated ' + new Date(reading.timestamp).toLocaleTimeString();
+}
+
+async function loadDeviceDashboard() {
+  if (!selectedDevice) { clearDashboard(); return; }
   try {
-    const data = await api('/api/account/devices/' + encodeURIComponent(device.id) + '/history?range=15m');
-    const reading = data.readings?.at(-1);
-    if (!reading) { panel.textContent = 'No readings yet. Start the agent on this computer.'; return; }
-    panel.replaceChildren();
-    const values = [
-      ['CPU', reading.cpu_percent, '%'], ['RAM', reading.ram_percent, '%'],
-      ['Disk', reading.disk_percent, '%'],
-    ];
-    for (const [name, value, unit] of values) {
-      const line = document.createElement('p');
-      line.textContent = `${name}: ${value == null ? '—' : Number(value).toFixed(1) + unit}`;
-      panel.append(line);
-    }
-    const updated = document.createElement('small');
-    updated.textContent = 'Reading at ' + new Date(reading.timestamp).toLocaleString();
-    panel.append(updated);
-  } catch (error) { panel.textContent = error.message; }
+    const data = await api('/api/account/devices/' + encodeURIComponent(selectedDevice.id) + '/history?range=' + selectedRange);
+    const latest = data.readings?.at(-1);
+    renderDeviceMetrics(latest, data);
+    if (chartsReady) updateCharts(data.readings || [], selectedRange);
+    byId('status-banner').textContent = latest ? '' : 'No readings yet. Start the ServerVista agent on this computer.';
+    byId('status-banner').classList.toggle('hidden', Boolean(latest));
+  } catch (error) { byId('status-banner').textContent = error.message; byId('status-banner').classList.remove('hidden'); }
 }
 
 async function exportHistory(device) {
   try {
-    const response = await fetch('/api/account/devices/' + encodeURIComponent(device.id) + '/history/export?range=24h', {
+    const response = await fetch('/api/account/devices/' + encodeURIComponent(device.id) + '/history/export?range=' + selectedRange, {
       headers: {Authorization: 'Bearer ' + accountSession.access_token}, cache: 'no-store'
     });
     if (!response.ok) {
@@ -233,10 +272,60 @@ async function exportHistory(device) {
     }
     const blob = await response.blob();
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob); link.download = 'servervista-' + device.id + '-24h.csv';
+    link.href = URL.createObjectURL(blob); link.download = 'servervista-' + device.id + '-' + selectedRange + '.csv';
     link.click(); URL.revokeObjectURL(link.href);
   } catch (error) { setMessage('device-message', error.message); }
 }
+
+byId('device-picker').addEventListener('change', () => {
+  selectedDevice = accountDevices.find(device => device.id === byId('device-picker').value) || null;
+  loadDeviceDashboard();
+});
+document.querySelectorAll('.range-btn').forEach(button => button.addEventListener('click', () => {
+  selectedRange = button.dataset.range;
+  document.querySelectorAll('.range-btn').forEach(item => { const active = item === button; item.classList.toggle('active', active); item.setAttribute('aria-pressed', String(active)); });
+  loadDeviceDashboard();
+}));
+byId('export-btn').addEventListener('click', () => selectedDevice && exportHistory(selectedDevice));
+byId('privacy-toggle-btn').addEventListener('click', () => {
+  const panel = byId('privacy-panel'), opening = panel.hidden;
+  panel.hidden = !opening; byId('privacy-toggle-btn').setAttribute('aria-expanded', String(opening));
+});
+async function setMonitoring(enabled) {
+  if (!selectedDevice) return;
+  try {
+    await api('/api/account/devices/' + encodeURIComponent(selectedDevice.id) + '/monitoring', {
+      method: 'PATCH', body: JSON.stringify({enabled})
+    });
+    setMessage('device-message', enabled ? 'Monitoring allowed. The running agent will resume sending readings.' : 'Monitoring paused. New readings will not be stored.');
+    await loadDevices();
+  } catch (error) { setMessage('device-message', error.message); }
+}
+byId('pause-monitoring-btn').addEventListener('click', () => setMonitoring(false));
+byId('allow-monitoring-btn').addEventListener('click', () => setMonitoring(true));
+byId('pause-delete-btn').addEventListener('click', async () => {
+  if (!selectedDevice || !confirm('Pause monitoring and permanently delete this device history?')) return;
+  try {
+    await api('/api/account/devices/' + encodeURIComponent(selectedDevice.id) + '/monitoring', {method:'PATCH', body:JSON.stringify({enabled:false})});
+    await api('/api/account/devices/' + encodeURIComponent(selectedDevice.id) + '/history', {method:'DELETE'});
+    setMessage('device-message', 'Monitoring paused and saved history deleted.'); await loadDevices();
+  } catch (error) { setMessage('device-message', error.message); }
+});
+byId('delete-history-btn').addEventListener('click', async () => {
+  if (!selectedDevice || !confirm('Delete all saved history for this device? This cannot be undone.')) return;
+  try { await api('/api/account/devices/' + encodeURIComponent(selectedDevice.id) + '/history', {method:'DELETE'}); setMessage('device-message', 'Device history deleted.'); loadDeviceDashboard(); }
+  catch (error) { setMessage('device-message', error.message); }
+});
+byId('revoke-device-btn').addEventListener('click', async () => {
+  if (!selectedDevice || !confirm('Stop monitoring this device? Its agent token will be revoked.')) return;
+  try { await api('/api/account/devices/' + encodeURIComponent(selectedDevice.id), {method:'DELETE'}); setMessage('device-message', 'Device monitoring stopped. Enroll it again to reconnect.'); await loadDevices(); }
+  catch (error) { setMessage('device-message', error.message); }
+});
+byId('toggle-matrix-btn').addEventListener('click', () => {
+  const enabled = localStorage.getItem('servervista_matrix_rain') === 'off';
+  window.setMatrixRainEnabled?.(enabled);
+  byId('toggle-matrix-btn').textContent = enabled ? 'Disable Matrix Rain' : 'Enable Matrix Rain';
+});
 
 async function loadDevices() {
   try {

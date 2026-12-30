@@ -104,21 +104,29 @@ def main() -> int:
         return 2
 
     retry_delay = interval
+    last_response_ms = None
     print(f"Monitoring this computer every {interval} seconds. Press Ctrl+C to stop.")
     while True:
         try:
             reading = collect_reading()
+            reading["response_time_ms"] = last_response_ms
+            request_started = time.perf_counter()
             status, body = send_reading(url, token, reading)
+            round_trip_ms = round((time.perf_counter() - request_started) * 1000, 2)
             if status in {401, 403}:
                 LOG.error("Device token is invalid or revoked; stop and enroll the device again.")
                 return 1
-            if status == 429:
+            if status == 409 and "Monitoring is paused" in body:
+                LOG.info("Monitoring is paused in the account dashboard; checking again after the normal interval.")
+                retry_delay = interval
+            elif status == 429:
                 LOG.warning("Server rate limit reached; retrying after the normal interval.")
                 retry_delay = interval
             elif status >= 400:
                 LOG.warning("Server returned HTTP %s: %s", status, body)
                 retry_delay = min(max(interval, retry_delay * 2), 300)
             else:
+                last_response_ms = round_trip_ms
                 LOG.info("Reading sent successfully.")
                 retry_delay = interval
         except (OSError, psutil.Error, ValueError) as exc:

@@ -1,0 +1,230 @@
+/**
+ * Chart.js configuration for ServerVista (Dark Navy / Cyan / Purple).
+ */
+
+let cpuRamChart = null;
+let responseChart = null;
+let chartLibraryAvailable = false;
+
+function formatChartTime(isoString, range) {
+    const date = new Date(isoString);
+    if (range === "24h") {
+        return date.toLocaleString([], {
+            month: "short",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+        });
+    }
+    if (range === "1h") {
+        return date.toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+        });
+    }
+    return date.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+    });
+}
+
+function buildCommonOptions(suggestedMax = null) {
+    return {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 150 },
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+            legend: { display: false },
+            tooltip: {
+                backgroundColor: "#0B150D",
+                borderColor: "#193B22",
+                borderWidth: 1,
+                titleColor: "#E2F5E7",
+                bodyColor: "#7DA887",
+                padding: 10,
+                cornerRadius: 4,
+            },
+        },
+        scales: {
+            x: {
+                type: "linear",
+                ticks: {
+                    color: "#7DA887",
+                    maxTicksLimit: 6,
+                    font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
+                    callback: function(value) {
+                        const date = new Date(Number(value));
+                        if (!Number.isFinite(date.getTime())) {
+                            return "";
+                        }
+                        return formatChartTime(date.toISOString(), "15m");
+                    },
+                },
+                grid: { display: false },
+                border: { color: "#193B22" },
+            },
+            y: {
+                beginAtZero: true,
+                suggestedMax: suggestedMax,
+                ticks: {
+                    color: "#7DA887",
+                    font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
+                },
+                grid: {
+                    color: "rgba(25, 59, 34, 0.55)",
+                },
+                border: { display: false },
+            },
+        },
+    };
+}
+
+function showChartMessage(message) {
+    ["cpu-ram-empty", "response-empty"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) {
+            return;
+        }
+        el.textContent = message;
+        el.classList.remove("hidden");
+    });
+}
+
+function initCharts() {
+    if (typeof Chart === "undefined") {
+        chartLibraryAvailable = false;
+        showChartMessage("Chart.js failed to load (offline or CDN blocked). Live metric cards remain active.");
+        return;
+    }
+
+    chartLibraryAvailable = true;
+
+    const cpuRamCtx = document.getElementById("cpu-ram-chart").getContext("2d");
+    cpuRamChart = new Chart(cpuRamCtx, {
+        type: "line",
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: "CPU %",
+                    data: [],
+                    borderColor: "#00FF41",
+                    backgroundColor: "rgba(0, 255, 65, 0.06)",
+                    borderWidth: 1.75,
+                    tension: 0.2,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    spanGaps: false,
+                    fill: true,
+                },
+                {
+                    label: "RAM %",
+                    data: [],
+                    borderColor: "#22C55E",
+                    backgroundColor: "rgba(34, 197, 94, 0.04)",
+                    borderWidth: 1.75,
+                    tension: 0.2,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    spanGaps: false,
+                    fill: true,
+                },
+            ],
+        },
+        options: buildCommonOptions(100),
+    });
+
+    const responseCtx = document.getElementById("response-chart").getContext("2d");
+    responseChart = new Chart(responseCtx, {
+        type: "line",
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: "Disk %",
+                    data: [],
+                    borderColor: "#00FF41",
+                    backgroundColor: "rgba(0, 255, 65, 0.06)",
+                    borderWidth: 1.75,
+                    tension: 0.2,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    spanGaps: false,
+                    fill: true,
+                },
+            ],
+        },
+        options: buildCommonOptions(100),
+    });
+}
+
+function updateCharts(readings, range = "15m") {
+    if (!chartLibraryAvailable || !cpuRamChart || !responseChart) {
+        return;
+    }
+
+    const cpuRamEmpty = document.getElementById("cpu-ram-empty");
+    const responseEmpty = document.getElementById("response-empty");
+    const hasEnoughHistory = readings.length >= 2;
+
+    if (!hasEnoughHistory) {
+        showChartMessage("Collecting real telemetry… History builds naturally every 5 seconds.");
+    } else {
+        if (cpuRamEmpty) cpuRamEmpty.classList.add("hidden");
+        if (responseEmpty) responseEmpty.classList.add("hidden");
+    }
+
+    const points = readings
+        .map((item) => {
+            const timestamp = new Date(item.timestamp).getTime();
+            if (!Number.isFinite(timestamp)) {
+                return null;
+            }
+            return { timestamp, item };
+        })
+        .filter((point) => point !== null);
+
+    const tickCallback = function(value) {
+        const date = new Date(Number(value));
+        if (!Number.isFinite(date.getTime())) {
+            return "";
+        }
+        return formatChartTime(date.toISOString(), range);
+    };
+    cpuRamChart.options.scales.x.ticks.callback = tickCallback;
+    responseChart.options.scales.x.ticks.callback = tickCallback;
+
+    const cpuData = points.map((point) => ({
+        x: point.timestamp,
+        y: normalizeChartMetric(point.item.cpu_percent),
+    }));
+    const ramData = points.map((point) => ({
+        x: point.timestamp,
+        y: normalizeChartMetric(point.item.ram_percent),
+    }));
+    const responseData = points.map((point) => ({
+        x: point.timestamp,
+        y: normalizeChartMetric(point.item.disk_percent),
+    }));
+
+    cpuRamChart.data.labels = [];
+    cpuRamChart.data.datasets[0].data = cpuData;
+    cpuRamChart.data.datasets[1].data = ramData;
+    cpuRamChart.update();
+
+    responseChart.data.labels = [];
+    responseChart.data.datasets[0].data = responseData;
+    responseChart.update();
+}
+
+function normalizeChartMetric(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+        return null;
+    }
+    return value;
+}
