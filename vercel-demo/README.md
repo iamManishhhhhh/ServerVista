@@ -2,7 +2,7 @@
 
 Live site: <https://servervista.vercel.app/>
 
-This Vercel version measures the Python function handling each request after a visitor enables monitoring. CPU, memory, uptime, sample duration and timestamps are written to a shared PostgreSQL database when `DATABASE_URL` is configured. The public dashboard can show saved history for 15 minutes, 1 hour or 24 hours and export the selected range as CSV. Data older than 24 hours is removed.
+This Vercel version measures the Python function handling each request after a visitor enables monitoring. CPU, memory, uptime, sample duration and timestamps are written to a shared PostgreSQL database when `DATABASE_URL` is configured. The public dashboard can show saved history for 15 minutes, 1 hour or 24 hours and export the selected range as CSV. The API only returns readings from the selected window; old database rows are pruned during subsequent writes.
 
 The local ServerVista application remains the full machine monitor. The hosted version measures its Vercel function, not the visitor's computer. Visitors who enable monitoring contribute readings to the shared public chart. Do not send confidential workload data to this demo.
 
@@ -19,7 +19,7 @@ The database is PostgreSQL. Neon is a suitable free-tier provider for this proje
 
 Keep the connection string private. Do not commit it to GitHub or put it in browser JavaScript. Without `DATABASE_URL`, the cards and session chart still work, while the UI reports that saved history is unavailable.
 
-The write endpoint allows at most one saved sample every 10 seconds across the shared deployment. A browser requests a sample every 15 seconds while monitoring is enabled. This limits database growth from multiple viewers. The database keeps a rolling 24 hours of readings.
+The write endpoint allows at most one saved sample every 10 seconds across the shared deployment. A browser requests a sample every 15 seconds while monitoring is enabled. This limits database growth from multiple viewers. The dashboard exposes a rolling 24-hour history window. Old rows are pruned during successful writes, so physical cleanup may wait until the next write after a quiet period.
 
 ## Run locally
 

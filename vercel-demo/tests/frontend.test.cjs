@@ -48,7 +48,10 @@ test('rain stops frames, remembers choice and respects reduced motion', () => {
 test('CSV contains UTC timestamp, units and blank unavailable values', () => {
   const els = {};
   const context = {
-    document: {getElementById: id => els[id] ||= element()}
+    document: {
+      getElementById: id => els[id] ||= element(),
+      querySelectorAll: () => []
+    }
   };
   vm.runInNewContext(read('demo.js'), context);
   const csv = vm.runInNewContext("buildCsv([{timestamp:0,cpu_percent:0,memory_mb:12.5,uptime_seconds:null,sample_ms:1}])", context);
@@ -59,7 +62,13 @@ test('chart updates CPU and memory using separate axes', () => {
   const els = {};
   let instance;
   function Chart(_, config) { instance = this; this.data = config.data; this.options = config.options; this.update = () => {}; }
-  const context = {Chart, document: {getElementById: id => els[id] ||= element()}};
+  const context = {
+    Chart,
+    document: {
+      getElementById: id => els[id] ||= element(),
+      querySelectorAll: () => []
+    }
+  };
   vm.runInNewContext(read('demo.js'), context);
   vm.runInNewContext('rows = [{timestamp:0,cpu_percent:4,memory_mb:32}]; redraw();', context);
   assert.equal(instance.data.datasets[0].data[0], 4);
