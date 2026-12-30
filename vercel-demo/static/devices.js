@@ -1,5 +1,6 @@
 const byId = id => document.getElementById(id);
 let service = null, accountSession = null, refreshTimer = null, recoveryAccessToken = null, oauthClient = null;
+let refreshPromise = null;
 let accountDevices = [], selectedDevice = null, selectedRange = '15m', chartsReady = false;
 let authMode = 'signup';
 const sessionKey = 'servervista_account_session';
@@ -83,8 +84,12 @@ async function authRequest(path, payload) {
 }
 
 async function refreshSession() {
-  const refreshed = await authRequest('/token?grant_type=refresh_token', {refresh_token: accountSession.refresh_token});
-  saveSession(refreshed);
+  if (!refreshPromise) {
+    refreshPromise = authRequest('/token?grant_type=refresh_token', {refresh_token: accountSession.refresh_token})
+      .then(refreshed => { saveSession(refreshed); return refreshed; })
+      .finally(() => { refreshPromise = null; });
+  }
+  return refreshPromise;
 }
 
 async function api(path, options = {}, canRefresh = true) {
@@ -95,7 +100,12 @@ async function api(path, options = {}, canRefresh = true) {
     cache: 'no-store'
   });
   if (response.status === 401 && canRefresh && accountSession.refresh_token) {
-    await refreshSession();
+    try { await refreshSession(); }
+    catch (_) {
+      clearSession();
+      showAccountState();
+      throw Error('Sign in expired. Please sign in again.');
+    }
     return api(path, options, false);
   }
   const data = await response.json().catch(() => ({}));
