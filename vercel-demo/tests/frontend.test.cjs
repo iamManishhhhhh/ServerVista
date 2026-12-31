@@ -102,7 +102,7 @@ test('account charts map CPU, RAM and disk readings to the correct cards', () =>
   assert.equal(charts[1].data.datasets[0].data[0].y, 56);
 });
 
-test('OAuth callback uses shared SDK storage and reveals the account dashboard', async () => {
+test('PKCE OAuth callback exchanges its code and reveals the account dashboard', async () => {
   const els = {};
   const local = new Map();
   const session = new Map([['servervista_account_session', 'stale-tab-copy']]);
@@ -115,7 +115,7 @@ test('OAuth callback uses shared SDK storage and reveals the account dashboard',
     Math,
     Promise,
     console,
-    location: {origin:'https://servervista.example', pathname:'/', search:'', hash:'#access_token=fresh-access&refresh_token=fresh-refresh'},
+    location: {origin:'https://servervista.example', pathname:'/', search:'?code=oauth-code', hash:''},
     history: {replaceState() {}},
     window: {
       localStorage: {getItem:k=>local.get(k) ?? null, setItem:(k,v)=>local.set(k,v), removeItem:k=>local.delete(k)},
@@ -123,6 +123,7 @@ test('OAuth callback uses shared SDK storage and reveals the account dashboard',
         options = opts;
         return {auth: {
           async setSession(tokens) { calls.push(['setSession', tokens]); return {data:{session:freshSession},error:null}; },
+          async exchangeCodeForSession(code) { calls.push(['exchangeCodeForSession', code]); return {data:{session:freshSession},error:null}; },
           async getSession() { return {data:{session:null},error:null}; },
           async signOut() { return {error:null}; },
           async refreshSession() { return {data:{session:freshSession},error:null}; },
@@ -147,7 +148,9 @@ test('OAuth callback uses shared SDK storage and reveals the account dashboard',
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(options.auth.storage, context.window.localStorage);
   assert.equal(options.auth.autoRefreshToken, true);
-  assert.equal(calls[0][0], 'setSession');
+  assert.equal(options.auth.flowType, 'pkce');
+  assert.equal(calls[0][0], 'exchangeCodeForSession');
+  assert.equal(calls[0][1], 'oauth-code');
   assert.equal(els['account-status'].textContent, 'Signed in');
   assert.equal(els['auth-panel'].hidden, true);
   assert.equal(els['account-panel'].hidden, false);

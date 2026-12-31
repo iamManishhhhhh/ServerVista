@@ -18,7 +18,7 @@ async function loadService() {
   if (window.supabase?.createClient) {
     oauthClient = window.supabase.createClient(service.supabase_url, service.supabase_anon_key, {
       auth: {storage: window.localStorage, storageKey: 'servervista_oauth', persistSession: true,
-        autoRefreshToken: true, detectSessionInUrl: false, flowType: 'implicit'}
+        autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce'}
     });
   }
   const recovery = new URLSearchParams(location.hash.replace(/^#/, ''));
@@ -37,9 +37,21 @@ async function loadService() {
     return;
   }
   if (oauthClient) {
+    const callback = new URLSearchParams(location.search);
+    const code = callback.get('code');
     const accessToken = recovery.get('access_token');
     const refreshToken = recovery.get('refresh_token');
-    if (accessToken && refreshToken) {
+    if (code) {
+      try {
+        const {data, error} = await oauthClient.auth.exchangeCodeForSession(code);
+        if (error) throw error;
+        if (data.session) saveSession(data.session);
+        history.replaceState(null, '', location.pathname);
+      } catch (error) {
+        setMessage('auth-message', error.message || 'Google sign-in could not finish. Please try again.');
+        history.replaceState(null, '', location.pathname);
+      }
+    } else if (accessToken && refreshToken) {
       try {
         const {data, error} = await oauthClient.auth.setSession({access_token: accessToken, refresh_token: refreshToken});
         if (error) throw error;
@@ -49,8 +61,8 @@ async function loadService() {
         setMessage('auth-message', error.message || 'Social sign-in failed. Try again.');
         history.replaceState(null, '', location.pathname + location.search);
       }
-    } else if (recovery.get('error_description')) {
-      setMessage('auth-message', recovery.get('error_description'));
+    } else if (callback.get('error_description') || callback.get('error') || recovery.get('error_description')) {
+      setMessage('auth-message', callback.get('error_description') || callback.get('error') || recovery.get('error_description'));
       history.replaceState(null, '', location.pathname + location.search);
     } else {
       try {
