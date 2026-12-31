@@ -1,9 +1,8 @@
 const byId = id => document.getElementById(id);
-let service = null, accountSession = null, refreshTimer = null, recoveryAccessToken = null, oauthClient = null;
-let refreshPromise = null;
+let service = null, accountSession = null, refreshTimer = null, oauthClient = null;
+let refreshPromise = null, deviceLoadPromise = null;
 let accountDevices = [], selectedDevice = null, selectedRange = '15m', chartsReady = false;
 let authMode = 'signup';
-const sessionKey = 'servervista_account_session';
 
 function setMessage(id, text) { byId(id).textContent = text || ''; }
 
@@ -16,9 +15,20 @@ async function loadService() {
     return;
   }
   service = config;
+  if (window.supabase?.createClient) {
+    oauthClient = window.supabase.createClient(service.supabase_url, service.supabase_anon_key, {
+      auth: {storage: window.localStorage, storageKey: 'servervista_oauth', persistSession: true,
+        autoRefreshToken: true, detectSessionInUrl: false, flowType: 'implicit'}
+    });
+  }
   const recovery = new URLSearchParams(location.hash.replace(/^#/, ''));
   if (recovery.get('type') === 'recovery' && recovery.get('access_token')) {
-    recoveryAccessToken = recovery.get('access_token');
+    const recoveryAccessToken = recovery.get('access_token');
+    const refreshToken = recovery.get('refresh_token');
+    if (oauthClient && refreshToken) {
+      const {error} = await oauthClient.auth.setSession({access_token: recoveryAccessToken, refresh_token: refreshToken});
+      if (error) setMessage('recovery-message', error.message);
+    }
     byId('auth-panel').hidden = true;
     byId('account-panel').hidden = true;
     byId('welcome-block').hidden = true;
@@ -26,11 +36,7 @@ async function loadService() {
     byId('account-status').textContent = 'Password reset';
     return;
   }
-  if (window.supabase?.createClient) {
-    oauthClient = window.supabase.createClient(service.supabase_url, service.supabase_anon_key, {
-      auth: {storage: window.sessionStorage, storageKey: 'servervista_oauth', persistSession: true,
-        autoRefreshToken: false, detectSessionInUrl: false, flowType: 'implicit'}
-    });
+  if (oauthClient) {
     const accessToken = recovery.get('access_token');
     const refreshToken = recovery.get('refresh_token');
     if (accessToken && refreshToken) {
@@ -46,12 +52,22 @@ async function loadService() {
     } else if (recovery.get('error_description')) {
       setMessage('auth-message', recovery.get('error_description'));
       history.replaceState(null, '', location.pathname + location.search);
+    } else {
+      try {
+        const {data, error} = await oauthClient.auth.getSession();
+        if (error) throw error;
+        if (data.session) saveSession(data.session);
+        else clearSession();
+      } catch (error) {
+        clearSession();
+        setMessage('auth-message', error.message || 'Your sign-in expired. Please sign in again.');
+      }
     }
   }
-  const saved = sessionStorage.getItem(sessionKey);
-  if (saved && !accountSession) {
-    try { accountSession = JSON.parse(saved); } catch (_) { sessionStorage.removeItem(sessionKey); }
-  }
+  // Discard the old tab-only copy; SDK shared storage is the source of truth.
+  localStorage.removeItem('servervista_account_session');
+  sessionStorage.removeItem('servervista_account_session');
+  sessionStorage.removeItem('servervista_oauth');
   if (accountSession?.refresh_token && (!accountSession.expires_at || accountSession.expires_at <= Math.floor(Date.now() / 1000) + 30)) {
     try { await refreshSession(); } catch (error) {
       clearSession();
@@ -63,31 +79,28 @@ async function loadService() {
 
 function saveSession(session) {
   accountSession = session;
-  sessionStorage.setItem(sessionKey, JSON.stringify(session));
 }
 
 function clearSession() {
   accountSession = null;
-  sessionStorage.removeItem(sessionKey);
+  localStorage.removeItem('servervista_account_session');
+  sessionStorage.removeItem('servervista_account_session');
+  sessionStorage.removeItem('servervista_oauth');
+  localStorage.removeItem('servervista_oauth');
+  if (oauthClient) oauthClient.auth.signOut({scope: 'local'}).catch(() => {});
   byId('agent-panel').hidden = true;
   byId('device-token').value = '';
 }
 
-async function authRequest(path, payload) {
-  const response = await fetch(service.supabase_url + '/auth/v1' + path, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', apikey: service.supabase_anon_key},
-    body: JSON.stringify(payload)
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Error(data.msg || data.message || data.error_description || data.error || 'Sign-in request failed.');
-  return data;
-}
-
 async function refreshSession() {
   if (!refreshPromise) {
-    refreshPromise = authRequest('/token?grant_type=refresh_token', {refresh_token: accountSession.refresh_token})
-      .then(refreshed => { saveSession(refreshed); return refreshed; })
+    refreshPromise = oauthClient.auth.refreshSession()
+      .then(({data, error}) => {
+        if (error) throw error;
+        if (!data.session) throw Error('Sign in expired. Please sign in again.');
+        saveSession(data.session);
+        return data.session;
+      })
       .finally(() => { refreshPromise = null; });
   }
   return refreshPromise;
@@ -137,8 +150,9 @@ function showAccountState() {
 async function signIn() {
   const email = byId('email').value.trim();
   const password = byId('password').value;
-  const data = await authRequest('/token?grant_type=password', {email, password});
-  saveSession(data);
+  const {data, error} = await oauthClient.auth.signInWithPassword({email, password});
+  if (error) throw error;
+  saveSession(data.session);
   setMessage('auth-message', 'Signed in.');
   showAccountState();
 }
@@ -158,11 +172,13 @@ function setAuthMode(mode) {
 }
 
 async function createAccount() {
-  const data = await authRequest('/signup', {
-    email: byId('email').value.trim(), password: byId('password').value
+  const {data, error} = await oauthClient.auth.signUp({
+    email: byId('email').value.trim(), password: byId('password').value,
+    options: {emailRedirectTo: location.origin + '/'}
   });
-  if (data.access_token) {
-    saveSession(data);
+  if (error) throw error;
+  if (data.session) {
+    saveSession(data.session);
     setMessage('auth-message', 'Account created and signed in.');
     showAccountState();
   } else {
@@ -204,7 +220,8 @@ byId('recover-password').addEventListener('click', async () => {
   if (!email) { setMessage('auth-message', 'Enter your email address first.'); return; }
   setMessage('auth-message', 'Sending password reset email…');
   try {
-    await authRequest('/recover', {email, redirect_to: location.origin + '/'});
+    const {error} = await oauthClient.auth.resetPasswordForEmail(email, {redirectTo: location.origin + '/'});
+    if (error) throw error;
     setMessage('auth-message', 'If an account exists for that email, password reset instructions are on the way.');
   } catch (error) { setMessage('auth-message', error.message); }
 });
@@ -213,13 +230,8 @@ byId('recovery-form').addEventListener('submit', async event => {
   event.preventDefault();
   setMessage('recovery-message', 'Updating password…');
   try {
-    const response = await fetch(service.supabase_url + '/auth/v1/user', {method: 'PUT', headers: {
-      'Content-Type': 'application/json', apikey: service.supabase_anon_key,
-      Authorization: 'Bearer ' + recoveryAccessToken
-    }, body: JSON.stringify({password: byId('new-password').value})});
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Error(data.msg || data.message || data.error_description || 'Could not update password.');
-    recoveryAccessToken = null;
+    const {error} = await oauthClient.auth.updateUser({password: byId('new-password').value});
+    if (error) throw error;
     history.replaceState(null, '', location.pathname + location.search);
     byId('recovery-panel').hidden = true;
     byId('auth-panel').hidden = false;
@@ -321,11 +333,14 @@ function renderDeviceMetrics(reading, data = {}) {
 
 async function loadDeviceDashboard() {
   if (!selectedDevice) { clearDashboard(); return; }
+  const requestedDeviceId = selectedDevice.id;
+  const requestedRange = selectedRange;
   try {
-    const data = await api('/api/account/devices/' + encodeURIComponent(selectedDevice.id) + '/history?range=' + selectedRange);
+    const data = await api('/api/account/devices/' + encodeURIComponent(requestedDeviceId) + '/history?range=' + requestedRange);
+    if (selectedDevice?.id !== requestedDeviceId || selectedRange !== requestedRange) return;
     const latest = data.readings?.at(-1);
     renderDeviceMetrics(latest, data);
-    if (chartsReady) updateCharts(data.readings || [], selectedRange);
+    if (chartsReady) updateCharts(data.readings || [], requestedRange);
     byId('status-banner').textContent = latest ? '' : 'No readings yet. Start the ServerVista agent on this computer.';
     byId('status-banner').classList.toggle('hidden', Boolean(latest));
   } catch (error) { byId('status-banner').textContent = error.message; byId('status-banner').classList.remove('hidden'); }
@@ -338,7 +353,10 @@ async function exportHistory(device) {
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
-      if (response.status === 401 && accountSession.refresh_token) { await refreshSession(); return exportHistory(device); }
+      if (response.status === 401 && accountSession.refresh_token) {
+        try { await refreshSession(); return exportHistory(device); }
+        catch (_) { clearSession(); showAccountState(); throw Error('Sign in expired. Please sign in again.'); }
+      }
       throw Error(data.error || 'Could not download history.');
     }
     const blob = await response.blob();
@@ -399,14 +417,17 @@ byId('toggle-matrix-btn').addEventListener('click', () => {
 });
 
 async function loadDevices() {
+  if (deviceLoadPromise) return deviceLoadPromise;
+  deviceLoadPromise = (async () => {
   try {
     const data = await api('/api/account/devices');
     renderDevices(data.devices || []);
-    setMessage('device-message', 'Device list updated.');
   } catch (error) {
     if (error.message.includes('Sign in')) { clearSession(); showAccountState(); }
     else setMessage('device-message', error.message);
   }
+  })().finally(() => { deviceLoadPromise = null; });
+  return deviceLoadPromise;
 }
 
 byId('device-form').addEventListener('submit', async event => {
@@ -448,13 +469,7 @@ byId('copy-device-token').addEventListener('click', async () => {
 });
 
 byId('signout').addEventListener('click', async () => {
-  try {
-    await fetch(service.supabase_url + '/auth/v1/logout', {method: 'POST', headers: {
-      apikey: service.supabase_anon_key,
-      Authorization: 'Bearer ' + accountSession.access_token
-    }});
-  } catch (_) { /* Local session still clears. */ }
-  sessionStorage.removeItem('servervista_oauth');
+  try { await oauthClient.auth.signOut(); } catch (_) { /* Local session still clears. */ }
   clearSession();
   byId('devices-list').replaceChildren();
   showAccountState();

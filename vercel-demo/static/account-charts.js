@@ -173,7 +173,7 @@ function updateCharts(readings, range = "15m") {
     const hasEnoughHistory = readings.length >= 2;
 
     if (!hasEnoughHistory) {
-        showChartMessage("Collecting real telemetry… History builds naturally every 5 seconds.");
+        showChartMessage("Collecting real telemetry… The connected agent sends a reading every 15 seconds.");
     } else {
         if (cpuRamEmpty) cpuRamEmpty.classList.add("hidden");
         if (responseEmpty) responseEmpty.classList.add("hidden");

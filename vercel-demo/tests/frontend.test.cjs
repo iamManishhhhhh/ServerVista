@@ -75,3 +75,81 @@ test('chart updates CPU and memory using separate axes', () => {
   assert.equal(instance.data.datasets[1].data[0], 32);
   assert.equal(instance.data.datasets[1].yAxisID, 'memory');
 });
+
+test('account charts map CPU, RAM and disk readings to the correct cards', () => {
+  const els = {};
+  const charts = [];
+  function Chart(_, config) {
+    this.data = config.data;
+    this.options = config.options;
+    this.update = () => {};
+    charts.push(this);
+  }
+  const context = {
+    Chart,
+    document: {
+      getElementById: id => els[id] ||= {
+        classList: {add() {}, remove() {}},
+        getContext: () => ({})
+      }
+    }
+  };
+  vm.runInNewContext(read('account-charts.js'), context);
+  vm.runInNewContext('initCharts(); updateCharts([{timestamp:"2026-01-01T00:00:00Z",cpu_percent:12,ram_percent:34,disk_percent:56}],"15m");', context);
+  assert.equal(charts.length, 2);
+  assert.equal(charts[0].data.datasets[0].data[0].y, 12);
+  assert.equal(charts[0].data.datasets[1].data[0].y, 34);
+  assert.equal(charts[1].data.datasets[0].data[0].y, 56);
+});
+
+test('OAuth callback uses shared SDK storage and reveals the account dashboard', async () => {
+  const els = {};
+  const local = new Map();
+  const session = new Map([['servervista_account_session', 'stale-tab-copy']]);
+  const calls = [];
+  const freshSession = {access_token:'fresh-access', refresh_token:'fresh-refresh', expires_at:4102444800, user:{email:'person@example.com'}};
+  let options;
+  const context = {
+    URLSearchParams,
+    Date,
+    Math,
+    Promise,
+    console,
+    location: {origin:'https://servervista.example', pathname:'/', search:'', hash:'#access_token=fresh-access&refresh_token=fresh-refresh'},
+    history: {replaceState() {}},
+    window: {
+      localStorage: {getItem:k=>local.get(k) ?? null, setItem:(k,v)=>local.set(k,v), removeItem:k=>local.delete(k)},
+      supabase: {createClient(_url, _key, opts) {
+        options = opts;
+        return {auth: {
+          async setSession(tokens) { calls.push(['setSession', tokens]); return {data:{session:freshSession},error:null}; },
+          async getSession() { return {data:{session:null},error:null}; },
+          async signOut() { return {error:null}; },
+          async refreshSession() { return {data:{session:freshSession},error:null}; },
+          onAuthStateChange() {}
+        }};
+      }}
+    },
+    localStorage: {getItem:k=>local.get(k) ?? null, setItem:(k,v)=>local.set(k,v), removeItem:k=>local.delete(k)},
+    sessionStorage: {getItem:k=>session.get(k) ?? null, setItem:(k,v)=>session.set(k,v), removeItem:k=>session.delete(k)},
+    fetch: async path => path === '/api/account/config'
+      ? {ok:true, json:async()=>({configured:true,supabase_url:'https://auth.example',supabase_anon_key:'public'})}
+      : {ok:false, status:503, json:async()=>({error:'storage unavailable'})},
+    setInterval: () => 1,
+    clearInterval() {},
+    document: {
+      getElementById: id => els[id] ||= {hidden:false,textContent:'',value:'',disabled:false,style:{},classList:{add(){},remove(){},toggle(){}},setAttribute(){},addEventListener(){}},
+      querySelectorAll: () => []
+    }
+  };
+  vm.runInNewContext(read('devices.js'), context);
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(options.auth.storage, context.window.localStorage);
+  assert.equal(options.auth.autoRefreshToken, true);
+  assert.equal(calls[0][0], 'setSession');
+  assert.equal(els['account-status'].textContent, 'Signed in');
+  assert.equal(els['auth-panel'].hidden, true);
+  assert.equal(els['account-panel'].hidden, false);
+  assert.equal(session.has('servervista_account_session'), false);
+});

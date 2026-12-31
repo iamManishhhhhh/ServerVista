@@ -593,3 +593,34 @@ button:focus-visible {
 @media(prefers-reduced-motion:reduce){.auth-form input,.auth-submit{transition:none}}
 
 .auth-social-divider{display:flex;align-items:center;gap:12px;margin:20px 0 13px;color:#718b77;font-size:10px}.auth-social-divider:before,.auth-social-divider:after{content:"";height:1px;flex:1;background:rgba(35,67,44,.8)}.auth-social-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.auth-social-actions .auth-social{display:flex;align-items:center;justify-content:center;gap:9px;height:42px;border:1px solid #294431;border-radius:7px;background:#0b150e;color:#d8efdd;font-size:11px;font-weight:650;transition:background .15s,border-color .15s,transform .15s}.auth-social-actions .auth-social:first-child{background:#0b150e;color:#d8efdd}.auth-social-actions .auth-social:hover{transform:translateY(-1px);border-color:#3b6545;background:#102016}.auth-social-actions .auth-social svg{width:16px;height:16px}.google-g{font-family:Arial,sans-serif;font-size:17px;font-weight:800;color:#4285f4}.auth-social:disabled{opacity:.55;cursor:wait}
+
+/* Tablet and phone layouts keep controls reachable without horizontal scrolling. */
+@media (max-width: 760px) {
+    .topbar-inner { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 14px; }
+    .topbar-right { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .overview-header { align-items: stretch; }
+    .toolbar-right { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+    .device-picker-label { grid-column: 1 / -1; }
+    .device-picker-label select { width: 100%; min-width: 0; min-height: 42px; }
+    .toolbar-right > button, .toolbar-right .segmented { min-height: 42px; }
+    .toolbar-right .segmented { justify-content: space-around; }
+    .toolbar-right .range-btn { min-width: 48px; min-height: 42px; }
+    .topbar-right button, .device-list button, .auth-tabs .auth-tab { min-height: 42px; }
+    .privacy-header { align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .device-management .form-grid { width: 100%; max-width: none; }
+    .device-management .form-grid .actions button { width: 100%; min-height: 44px; }
+}
+
+@media (max-width: 480px) {
+    .container { padding-inline: 12px; }
+    .welcome-stage { padding-inline: 0; }
+    .auth-card.panel { padding-inline: 18px; }
+    .metrics-grid { grid-template-columns: 1fr; }
+    .metric-card { min-height: 132px; }
+    .chart-card { padding: 14px; }
+    .chart-header { flex-wrap: wrap; }
+    .chart-wrapper { height: 205px; }
+    .privacy-card { padding: 15px; }
+    .privacy-actions button { flex: 1 1 145px; min-height: 42px; }
+    .auth-social-actions { grid-template-columns: 1fr; }
+}
