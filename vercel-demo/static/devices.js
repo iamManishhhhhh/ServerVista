@@ -29,22 +29,23 @@ async function loadService() {
   if (window.supabase?.createClient) {
     oauthClient = window.supabase.createClient(service.supabase_url, service.supabase_anon_key, {
       auth: {storage: window.sessionStorage, storageKey: 'servervista_oauth', persistSession: true,
-        autoRefreshToken: false, detectSessionInUrl: true, flowType: 'implicit'}
+        autoRefreshToken: false, detectSessionInUrl: false, flowType: 'implicit'}
     });
-    if (recovery.get('error_description')) {
-      setMessage('auth-message', recovery.get('error_description'));
-      history.replaceState(null, '', location.pathname + location.search);
-    } else {
+    const accessToken = recovery.get('access_token');
+    const refreshToken = recovery.get('refresh_token');
+    if (accessToken && refreshToken) {
       try {
-        // Let Supabase consume the OAuth callback and persist its session first.
-        const {data, error} = await oauthClient.auth.getSession();
+        const {data, error} = await oauthClient.auth.setSession({access_token: accessToken, refresh_token: refreshToken});
         if (error) throw error;
         if (data.session) saveSession(data.session);
-        if (recovery.has('access_token')) history.replaceState(null, '', location.pathname + location.search);
+        history.replaceState(null, '', location.pathname + location.search);
       } catch (error) {
         setMessage('auth-message', error.message || 'Social sign-in failed. Try again.');
-        if (recovery.has('access_token')) history.replaceState(null, '', location.pathname + location.search);
+        history.replaceState(null, '', location.pathname + location.search);
       }
+    } else if (recovery.get('error_description')) {
+      setMessage('auth-message', recovery.get('error_description'));
+      history.replaceState(null, '', location.pathname + location.search);
     }
   }
   const saved = sessionStorage.getItem(sessionKey);
