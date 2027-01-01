@@ -282,7 +282,18 @@ function renderDevices(devices) {
     byId('pause-monitoring-btn').disabled = !selectedDevice.monitoring_enabled;
     byId('allow-monitoring-btn').disabled = selectedDevice.monitoring_enabled;
   }
+  renderAvailability();
   if (selectedDevice) loadDeviceDashboard(); else clearDashboard();
+}
+
+function renderAvailability() {
+  const status = byId('availability-status');
+  const lastSeen = selectedDevice?.last_seen ? new Date(selectedDevice.last_seen) : null;
+  const ageSeconds = lastSeen ? Math.max(0, (Date.now() - lastSeen.getTime()) / 1000) : Infinity;
+  const label = !selectedDevice ? 'No device' : !selectedDevice.monitoring_enabled ? 'Paused' : !lastSeen ? 'Waiting' : ageSeconds <= 45 ? 'Online' : 'Offline';
+  status.textContent = label;
+  status.classList.toggle('neutral', label !== 'Online');
+  byId('availability-last-seen').textContent = lastSeen && Number.isFinite(lastSeen.getTime()) ? lastSeen.toLocaleTimeString() : 'No readings yet';
 }
 
 function clearDashboard() {

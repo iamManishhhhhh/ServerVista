@@ -142,6 +142,9 @@ test('account dashboard includes aggregate network readings and privacy disclosu
   const devices = read('devices.js');
   assert.match(html, /Network Download/);
   assert.match(html, /Network Activity/);
+  assert.match(html, /Agent Availability/);
+  assert.match(html, /availability-status/);
+  assert.match(read('devices.js'), /ageSeconds <= 45 \? 'Online' : 'Offline'/);
   assert.match(html, /aggregate network counters only/);
   assert.match(html, /network-chart/);
   assert.equal((devices.match(/--force-reinstall/g) || []).length, 2);
