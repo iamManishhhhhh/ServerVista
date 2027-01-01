@@ -1,5 +1,5 @@
 /**
- * Chart.js configuration for ServerVista (Dark Navy / Cyan / Purple).
+ * Chart.js configuration for ServerVista's restrained dark dashboard.
  */
 
 let cpuRamChart = null;
@@ -43,11 +43,11 @@ function buildCommonOptions(suggestedMax = null) {
         plugins: {
             legend: { display: false },
             tooltip: {
-                backgroundColor: "#0B150D",
-                borderColor: "#193B22",
+                backgroundColor: "#101812",
+                borderColor: "#26382B",
                 borderWidth: 1,
-                titleColor: "#E2F5E7",
-                bodyColor: "#7DA887",
+                titleColor: "#E7EEE8",
+                bodyColor: "#9AAA9D",
                 padding: 10,
                 cornerRadius: 4,
             },
@@ -56,7 +56,7 @@ function buildCommonOptions(suggestedMax = null) {
             x: {
                 type: "linear",
                 ticks: {
-                    color: "#7DA887",
+                    color: "#9AAA9D",
                     maxTicksLimit: 6,
                     font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
                     callback: function(value) {
@@ -68,17 +68,17 @@ function buildCommonOptions(suggestedMax = null) {
                     },
                 },
                 grid: { display: false },
-                border: { color: "#193B22" },
+                border: { color: "#26382B" },
             },
             y: {
                 beginAtZero: true,
                 suggestedMax: suggestedMax,
                 ticks: {
-                    color: "#7DA887",
+                    color: "#9AAA9D",
                     font: { family: "ui-monospace, SFMono-Regular, Menlo, monospace", size: 11 },
                 },
                 grid: {
-                    color: "rgba(25, 59, 34, 0.55)",
+                    color: "rgba(38, 56, 43, 0.58)",
                 },
                 border: { display: false },
             },
@@ -115,8 +115,8 @@ function initCharts() {
                 {
                     label: "CPU %",
                     data: [],
-                    borderColor: "#00FF41",
-                    backgroundColor: "rgba(0, 255, 65, 0.06)",
+                    borderColor: "#45D879",
+                    backgroundColor: "rgba(69, 216, 121, 0.055)",
                     borderWidth: 1.75,
                     tension: 0.2,
                     pointRadius: 0,
@@ -127,8 +127,8 @@ function initCharts() {
                 {
                     label: "RAM %",
                     data: [],
-                    borderColor: "#22C55E",
-                    backgroundColor: "rgba(34, 197, 94, 0.04)",
+                    borderColor: "#8CBB99",
+                    backgroundColor: "rgba(140, 187, 153, 0.035)",
                     borderWidth: 1.75,
                     tension: 0.2,
                     pointRadius: 0,
@@ -150,8 +150,8 @@ function initCharts() {
                 {
                     label: "Disk %",
                     data: [],
-                    borderColor: "#00FF41",
-                    backgroundColor: "rgba(0, 255, 65, 0.06)",
+                    borderColor: "#45D879",
+                    backgroundColor: "rgba(69, 216, 121, 0.055)",
                     borderWidth: 1.75,
                     tension: 0.2,
                     pointRadius: 0,
@@ -170,8 +170,8 @@ function initCharts() {
         data: {
             labels: [],
             datasets: [
-                {label: "Download Mbps", data: [], borderColor: "#00FF41", backgroundColor: "rgba(0, 255, 65, 0.06)", borderWidth: 1.75, tension: 0.2, pointRadius: 0, pointHoverRadius: 4, spanGaps: false, fill: true},
-                {label: "Upload Mbps", data: [], borderColor: "#A78BFA", backgroundColor: "rgba(167, 139, 250, 0.04)", borderWidth: 1.75, tension: 0.2, pointRadius: 0, pointHoverRadius: 4, spanGaps: false, fill: true},
+                {label: "Download Mbps", data: [], borderColor: "#45D879", backgroundColor: "rgba(69, 216, 121, 0.055)", borderWidth: 1.75, tension: 0.2, pointRadius: 0, pointHoverRadius: 4, spanGaps: false, fill: true},
+                {label: "Upload Mbps", data: [], borderColor: "#9B8DC8", backgroundColor: "rgba(155, 141, 200, 0.035)", borderWidth: 1.75, tension: 0.2, pointRadius: 0, pointHoverRadius: 4, spanGaps: false, fill: true},
             ],
         },
         options: buildCommonOptions(),
@@ -183,7 +183,7 @@ function initCharts() {
         data: {
             labels: [],
             datasets: [
-                {label: "Agent response ms", data: [], borderColor: "#38BDF8", backgroundColor: "rgba(56, 189, 248, 0.08)", borderWidth: 2, tension: 0.3, pointRadius: 0, pointHoverRadius: 5, spanGaps: false, fill: true},
+                {label: "Agent response ms", data: [], borderColor: "#7FAFC4", backgroundColor: "rgba(127, 175, 196, 0.045)", borderWidth: 1.75, tension: 0.3, pointRadius: 0, pointHoverRadius: 5, spanGaps: false, fill: true},
             ],
         },
         options: buildCommonOptions(),

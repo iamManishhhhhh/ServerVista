@@ -310,11 +310,26 @@ function formatDuration(seconds) {
 function renderOpsSummary(reading, availability) {
   const list = byId('alerts-list');
   const alerts = [];
+  const liveBadge = byId('live-indicator');
+  liveBadge.classList.remove('stale', 'offline', 'paused');
+  if (!selectedDevice) byId('live-text').textContent = 'Waiting';
+  else if (!selectedDevice.monitoring_enabled) {
+    byId('live-text').textContent = 'Paused';
+    liveBadge.classList.add('paused');
+  } else if (!selectedDevice.last_seen) byId('live-text').textContent = 'Waiting';
+  else {
+    const lastSeenMs = Date.parse(selectedDevice.last_seen);
+    const checkInAge = Number.isFinite(lastSeenMs) ? Math.max(0, (Date.now() - lastSeenMs) / 1000) : Infinity;
+    byId('live-text').textContent = checkInAge > 45 ? 'Offline' : checkInAge > 30 ? 'Delayed' : 'Live • 15s';
+    if (checkInAge > 45) liveBadge.classList.add('offline');
+    else if (checkInAge > 30) liveBadge.classList.add('stale');
+  }
   if (!selectedDevice) alerts.push({kind: 'neutral', text: 'Connect a computer to enable monitoring alerts.'});
   else if (!selectedDevice.monitoring_enabled) alerts.push({kind: 'neutral', text: 'Monitoring is paused.'});
   else if (!selectedDevice.last_seen) alerts.push({kind: 'neutral', text: 'Waiting for the agent’s first check-in.'});
   else {
-    const ageSeconds = Math.max(0, (Date.now() - Date.parse(selectedDevice.last_seen)) / 1000);
+    const lastSeenMs = Date.parse(selectedDevice.last_seen);
+    const ageSeconds = Number.isFinite(lastSeenMs) ? Math.max(0, (Date.now() - lastSeenMs) / 1000) : Infinity;
     if (ageSeconds > 45) alerts.push({kind: 'crit', text: 'Agent offline · last check-in ' + formatDuration(ageSeconds) + ' ago.'});
     if (reading?.cpu_percent != null && Number(reading.cpu_percent) >= 85) alerts.push({kind: 'warn', text: 'CPU usage is high (' + Number(reading.cpu_percent).toFixed(1) + '%).'});
     if (reading?.ram_percent != null && Number(reading.ram_percent) >= 90) alerts.push({kind: 'warn', text: 'Memory usage is high (' + Number(reading.ram_percent).toFixed(1) + '%).'});
@@ -335,7 +350,9 @@ function renderOpsSummary(reading, availability) {
     list.append(item);
   });
   const activeCount = alerts.filter(alert => alert.kind === 'warn' || alert.kind === 'crit').length;
-  byId('alert-count').textContent = activeCount ? activeCount + (activeCount === 1 ? ' alert' : ' alerts') : (alerts[0]?.kind === 'healthy' ? 'All clear' : 'Status');
+  const statusLabel = alerts[0]?.kind === 'healthy' ? 'All clear' :
+    !selectedDevice ? 'Set up' : !selectedDevice.monitoring_enabled ? 'Paused' : 'Waiting';
+  byId('alert-count').textContent = activeCount ? activeCount + (activeCount === 1 ? ' alert' : ' alerts') : statusLabel;
   byId('alert-count').classList.toggle('neutral', activeCount === 0);
   byId('alert-count').classList.toggle('warn', activeCount > 0 && !alerts.some(alert => alert.kind === 'crit'));
   byId('alert-count').classList.toggle('crit', alerts.some(alert => alert.kind === 'crit'));

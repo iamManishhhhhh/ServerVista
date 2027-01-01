@@ -121,6 +121,11 @@ test('account dashboard includes responsive alerts and estimated 24 hour uptime'
   assert.match(script, /Number\(reading\.ram_percent\) >= 90/);
   assert.match(script, /Number\(reading\.disk_percent\) >= 90/);
   assert.match(script, /estimated from 15s check-ins/);
+  assert.match(script, /checkInAge > 45 \? 'Offline'/);
+  assert.match(script, /liveBadge\.classList\.add\('paused'\)/);
+  assert.match(css, /@media \(max-width: 680px\)/);
+  assert.match(html, /account-dashboard-9/);
+  assert.match(html, /accounts-17/);
 });
 
 test('account charts map CPU, RAM, disk, network and response time readings', () => {
