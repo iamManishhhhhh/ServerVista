@@ -347,9 +347,9 @@ def register_cloud_routes(app, connect_database):
                             device_id, sampled_at, hostname, os_name, cpu_percent,
                             ram_percent, ram_used_bytes, ram_available_bytes,
                             ram_total_bytes, disk_percent, disk_used_bytes,
-                            disk_total_bytes, uptime_seconds, response_time_ms,
-                            network_download_mbps, network_upload_mbps,
-                            network_bytes_received, network_bytes_sent
+                            disk_total_bytes, network_download_mbps,
+                            network_upload_mbps, network_bytes_received,
+                            network_bytes_sent, uptime_seconds, response_time_ms
                         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """, (device[0], sampled_at, hostname.strip(), os_name, *values.values()))
                     cursor.execute("UPDATE servervista_devices SET last_seen = %s WHERE id = %s",
