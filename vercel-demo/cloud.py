@@ -2,9 +2,11 @@
 import csv
 import hashlib
 import io
+import json
 import math
 import os
 import secrets
+import urllib.request
 import uuid
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -33,6 +35,21 @@ def register_cloud_routes(app, connect_database):
         return jwt.PyJWKClient(f"{base_url}/auth/v1/.well-known/jwks.json",
                                cache_keys=True, timeout=5)
 
+    def user_id_from_supabase(token, base_url, public_key):
+        if not public_key:
+            return None
+        auth_request = urllib.request.Request(
+            f"{base_url}/auth/v1/user",
+            headers={"apikey": public_key, "Authorization": f"Bearer {token}"},
+        )
+        try:
+            with urllib.request.urlopen(auth_request, timeout=5) as response:
+                user = json.loads(response.read().decode("utf-8"))
+            subject = user.get("id") if isinstance(user, dict) else None
+            return str(uuid.UUID(subject)) if subject else None
+        except Exception:
+            return None
+
     def current_user_id():
         header = request.headers.get("Authorization", "")
         scheme, _, token = header.partition(" ")
@@ -55,12 +72,13 @@ def register_cloud_routes(app, connect_database):
                 claims = jwt.decode(token, key, algorithms=[algorithm],
                                     audience="authenticated", issuer=issuer)
             else:
-                return None
+                raise ValueError("Unsupported hosted account token algorithm")
             subject = claims.get("sub")
-            return str(uuid.UUID(subject)) if subject else None
+            if subject:
+                return str(uuid.UUID(subject))
         except Exception:
-            current_app.logger.info("Rejected an invalid hosted account token")
-            return None
+            current_app.logger.info("Local hosted account token verification failed; checking Supabase Auth")
+        return user_id_from_supabase(token, base_url, public_key)
 
     def require_account():
         user_id = current_user_id()
