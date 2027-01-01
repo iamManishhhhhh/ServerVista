@@ -18,6 +18,7 @@ import psutil
 
 LOG = logging.getLogger("servervista_agent")
 DEFAULT_INTERVAL = 15
+_last_network_sample = None
 
 
 def endpoint_url(base_url: str) -> str:
@@ -31,9 +32,20 @@ def endpoint_url(base_url: str) -> str:
 
 def collect_reading() -> dict:
     """Return only the documented aggregate system metrics."""
+    global _last_network_sample
     cpu = float(psutil.cpu_percent(interval=0.1))
     memory = psutil.virtual_memory()
     disk = psutil.disk_usage(os.path.abspath(os.sep))
+    network = psutil.net_io_counters()
+    sampled_at = time.monotonic()
+    download_mbps = upload_mbps = None
+    if _last_network_sample is not None:
+        previous_at, previous_recv, previous_sent = _last_network_sample
+        elapsed = sampled_at - previous_at
+        if elapsed > 0:
+            download_mbps = round(max(0, network.bytes_recv - previous_recv) * 8 / elapsed / 1_000_000, 3)
+            upload_mbps = round(max(0, network.bytes_sent - previous_sent) * 8 / elapsed / 1_000_000, 3)
+    _last_network_sample = (sampled_at, network.bytes_recv, network.bytes_sent)
     return {
         "hostname": socket.gethostname(),
         "os": platform.system(),
@@ -45,6 +57,10 @@ def collect_reading() -> dict:
         "disk_percent": round(float(disk.percent), 1),
         "disk_used_bytes": int(disk.used),
         "disk_total_bytes": int(disk.total),
+        "network_download_mbps": download_mbps,
+        "network_upload_mbps": upload_mbps,
+        "network_bytes_received": int(network.bytes_recv),
+        "network_bytes_sent": int(network.bytes_sent),
         "uptime_seconds": max(0, int(time.time() - psutil.boot_time())),
         "response_time_ms": None,
     }

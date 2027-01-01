@@ -108,7 +108,7 @@ test('chart updates CPU and memory using separate axes', () => {
   assert.equal(instance.data.datasets[1].yAxisID, 'memory');
 });
 
-test('account charts map CPU, RAM and disk readings to the correct cards', () => {
+test('account charts map CPU, RAM, disk and network readings to the correct cards', () => {
   const els = {};
   const charts = [];
   function Chart(_, config) {
@@ -128,10 +128,21 @@ test('account charts map CPU, RAM and disk readings to the correct cards', () =>
   };
   vm.runInNewContext(read('account-charts.js'), context);
   vm.runInNewContext('initCharts(); updateCharts([{timestamp:"2026-01-01T00:00:00Z",cpu_percent:12,ram_percent:34,disk_percent:56}],"15m");', context);
-  assert.equal(charts.length, 2);
+  assert.equal(charts.length, 3);
   assert.equal(charts[0].data.datasets[0].data[0].y, 12);
   assert.equal(charts[0].data.datasets[1].data[0].y, 34);
   assert.equal(charts[1].data.datasets[0].data[0].y, 56);
+  vm.runInNewContext('updateCharts([{timestamp:"2026-01-01T00:00:00Z",network_download_mbps:7.5,network_upload_mbps:2.25}],"15m");', context);
+  assert.equal(charts[2].data.datasets[0].data[0].y, 7.5);
+  assert.equal(charts[2].data.datasets[1].data[0].y, 2.25);
+});
+
+test('account dashboard includes aggregate network readings and privacy disclosure', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'templates', 'devices.html'), 'utf8');
+  assert.match(html, /Network Download/);
+  assert.match(html, /Network Activity/);
+  assert.match(html, /aggregate network counters only/);
+  assert.match(html, /network-chart/);
 });
 
 test('account dashboard uses one connected computer without a picker or device list', () => {

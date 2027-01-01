@@ -290,15 +290,27 @@ function clearDashboard() {
   byId('system-overview-subtitle').textContent = selectedDevice
     ? 'No readings yet from ' + selectedDevice.name + '. Start its ServerVista agent to see metrics.'
     : 'Connect this computer and run its ServerVista agent to see system metrics.';
-  for (const id of ['metric-cpu', 'metric-ram', 'metric-disk', 'metric-response', 'metric-uptime']) byId(id).textContent = '—';
+  for (const id of ['metric-cpu', 'metric-ram', 'metric-disk', 'metric-network-download', 'metric-response', 'metric-uptime']) byId(id).textContent = '—';
   for (const id of ['tag-cpu', 'tag-ram']) { byId(id).textContent = 'Waiting'; byId(id).classList.add('neutral'); }
   byId('sub-ram').textContent = '— / —'; byId('sub-disk').textContent = '— / —';
+  byId('sub-network').textContent = 'Upload — • received — • sent —';
+  byId('tag-network').textContent = 'Waiting'; byId('tag-network').classList.add('neutral');
   byId('disk-progress-fill').style.width = '0%'; byId('disk-progress-track').setAttribute('aria-valuenow', '0');
   byId('status-banner').classList.add('hidden');
   if (chartsReady) updateCharts([], selectedRange);
 }
 
 function formatBytes(value) { return value == null ? '—' : (Number(value) / (1024 ** 3)).toFixed(1) + ' GB'; }
+function formatNetworkBytes(value) {
+  if (value == null) return '—';
+  const bytes = Math.max(0, Number(value));
+  if (bytes < 1000) return Math.round(bytes) + ' B';
+  const units = ['kB', 'MB', 'GB', 'TB'];
+  let amount = bytes / 1000, index = 0;
+  while (amount >= 1000 && index < units.length - 1) { amount /= 1000; index++; }
+  return amount.toFixed(1) + ' ' + units[index];
+}
+function formatNetworkRate(value) { return value == null ? '—' : Number(value).toFixed(2) + ' Mbps'; }
 function formatUptime(value) {
   if (value == null) return '—';
   const seconds = Math.max(0, Number(value));
@@ -317,6 +329,10 @@ function renderDeviceMetrics(reading, data = {}) {
   const setPercent = (id, value) => byId(id).textContent = value == null ? '—' : Number(value).toFixed(1) + '%';
   setPercent('metric-cpu', reading.cpu_percent); setMetricTag('tag-cpu', reading.cpu_percent, 65, 85);
   setPercent('metric-ram', reading.ram_percent); setMetricTag('tag-ram', reading.ram_percent, 70, 85);
+  byId('metric-network-download').textContent = formatNetworkRate(reading.network_download_mbps);
+  byId('sub-network').textContent = 'Upload ' + formatNetworkRate(reading.network_upload_mbps) + ' • received ' + formatNetworkBytes(reading.network_bytes_received) + ' • sent ' + formatNetworkBytes(reading.network_bytes_sent);
+  byId('tag-network').textContent = reading.network_download_mbps == null && reading.network_upload_mbps == null ? 'Waiting' : 'Live';
+  byId('tag-network').classList.toggle('neutral', reading.network_download_mbps == null && reading.network_upload_mbps == null);
   setPercent('metric-disk', reading.disk_percent); byId('tag-disk').textContent = selectedDevice?.name || 'Disk';
   const disk = reading.disk_percent == null ? 0 : Math.min(100, Math.max(0, Number(reading.disk_percent)));
   byId('disk-progress-fill').style.width = disk + '%'; byId('disk-progress-track').setAttribute('aria-valuenow', String(Math.round(disk)));

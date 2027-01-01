@@ -127,8 +127,19 @@ def register_cloud_routes(app, connect_database):
                     disk_used_bytes BIGINT,
                     disk_total_bytes BIGINT,
                     uptime_seconds BIGINT,
-                    response_time_ms DOUBLE PRECISION
+                    response_time_ms DOUBLE PRECISION,
+                    network_download_mbps DOUBLE PRECISION,
+                    network_upload_mbps DOUBLE PRECISION,
+                    network_bytes_received BIGINT,
+                    network_bytes_sent BIGINT
                 )
+            """)
+            cursor.execute("""
+                ALTER TABLE servervista_device_readings
+                ADD COLUMN IF NOT EXISTS network_download_mbps DOUBLE PRECISION,
+                ADD COLUMN IF NOT EXISTS network_upload_mbps DOUBLE PRECISION,
+                ADD COLUMN IF NOT EXISTS network_bytes_received BIGINT,
+                ADD COLUMN IF NOT EXISTS network_bytes_sent BIGINT
             """)
             cursor.execute("""
                 CREATE INDEX IF NOT EXISTS idx_servervista_device_readings_time
@@ -302,6 +313,10 @@ def register_cloud_routes(app, connect_database):
                 "disk_percent": number("disk_percent", 0, 100),
                 "disk_used_bytes": number("disk_used_bytes", integer=True),
                 "disk_total_bytes": number("disk_total_bytes", integer=True),
+                "network_download_mbps": number("network_download_mbps"),
+                "network_upload_mbps": number("network_upload_mbps"),
+                "network_bytes_received": number("network_bytes_received", integer=True),
+                "network_bytes_sent": number("network_bytes_sent", integer=True),
                 "uptime_seconds": number("uptime_seconds", integer=True),
                 "response_time_ms": number("response_time_ms"),
             }
@@ -332,8 +347,10 @@ def register_cloud_routes(app, connect_database):
                             device_id, sampled_at, hostname, os_name, cpu_percent,
                             ram_percent, ram_used_bytes, ram_available_bytes,
                             ram_total_bytes, disk_percent, disk_used_bytes,
-                            disk_total_bytes, uptime_seconds, response_time_ms
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            disk_total_bytes, uptime_seconds, response_time_ms,
+                            network_download_mbps, network_upload_mbps,
+                            network_bytes_received, network_bytes_sent
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """, (device[0], sampled_at, hostname.strip(), os_name, *values.values()))
                     cursor.execute("UPDATE servervista_devices SET last_seen = %s WHERE id = %s",
                                    (sampled_at, device[0]))
@@ -386,7 +403,8 @@ def register_cloud_routes(app, connect_database):
                             SELECT sampled_at, cpu_percent, ram_percent, disk_percent,
                                    ram_used_bytes, ram_available_bytes, ram_total_bytes,
                                    disk_used_bytes, disk_total_bytes, uptime_seconds,
-                                   response_time_ms,
+                                   response_time_ms, network_download_mbps, network_upload_mbps,
+                                   network_bytes_received, network_bytes_sent,
                                    NTILE(180) OVER (ORDER BY sampled_at) AS bucket
                             FROM servervista_device_readings
                             WHERE device_id = %s AND sampled_at >= NOW() - %s::interval
@@ -395,7 +413,9 @@ def register_cloud_routes(app, connect_database):
                                AVG(cpu_percent), AVG(ram_percent), AVG(disk_percent),
                                AVG(ram_used_bytes), AVG(ram_available_bytes), AVG(ram_total_bytes),
                                AVG(disk_used_bytes), AVG(disk_total_bytes), AVG(uptime_seconds),
-                               AVG(response_time_ms)
+                               AVG(response_time_ms), AVG(network_download_mbps),
+                               AVG(network_upload_mbps), MAX(network_bytes_received),
+                               MAX(network_bytes_sent)
                         FROM filtered GROUP BY bucket ORDER BY bucket
                     """, (device_id, DEVICE_RANGES[window]))
                     rows = cursor.fetchall()
@@ -414,7 +434,11 @@ def register_cloud_routes(app, connect_database):
                          "disk_used_bytes": round(row[7]) if row[7] is not None else None,
                          "disk_total_bytes": round(row[8]) if row[8] is not None else None,
                          "uptime_seconds": round(row[9]) if row[9] is not None else None,
-                         "response_time_ms": float(row[10]) if row[10] is not None else None}
+                         "response_time_ms": float(row[10]) if row[10] is not None else None,
+                         "network_download_mbps": float(row[11]) if row[11] is not None else None,
+                         "network_upload_mbps": float(row[12]) if row[12] is not None else None,
+                         "network_bytes_received": round(row[13]) if row[13] is not None else None,
+                         "network_bytes_sent": round(row[14]) if row[14] is not None else None}
                         for row in rows]
             response = jsonify(readings=readings, range=window,
                                hostname=identity[0] if identity else None,
@@ -443,7 +467,8 @@ def register_cloud_routes(app, connect_database):
                         SELECT sampled_at, hostname, os_name, cpu_percent, ram_percent,
                                ram_used_bytes, ram_available_bytes, ram_total_bytes,
                                disk_percent, disk_used_bytes, disk_total_bytes,
-                               uptime_seconds, response_time_ms
+                               uptime_seconds, response_time_ms, network_download_mbps,
+                               network_upload_mbps, network_bytes_received, network_bytes_sent
                         FROM servervista_device_readings
                         WHERE device_id = %s AND sampled_at >= NOW() - %s::interval
                         ORDER BY sampled_at
@@ -454,7 +479,8 @@ def register_cloud_routes(app, connect_database):
             writer.writerow(["timestamp_utc", "hostname", "os", "cpu_percent", "ram_percent",
                              "ram_used_bytes", "ram_available_bytes", "ram_total_bytes",
                              "disk_percent", "disk_used_bytes", "disk_total_bytes",
-                             "uptime_seconds", "response_time_ms"])
+                             "uptime_seconds", "response_time_ms", "network_download_mbps",
+                             "network_upload_mbps", "network_bytes_received", "network_bytes_sent"])
             for row in rows:
                 writer.writerow([row[0].astimezone(timezone.utc).isoformat(), *row[1:]])
             return Response(output.getvalue(), mimetype="text/csv", headers={
