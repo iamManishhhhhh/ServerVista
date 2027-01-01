@@ -5,6 +5,7 @@
 let cpuRamChart = null;
 let responseChart = null;
 let networkChart = null;
+let latencyChart = null;
 let chartLibraryAvailable = false;
 
 function formatChartTime(isoString, range) {
@@ -86,7 +87,7 @@ function buildCommonOptions(suggestedMax = null) {
 }
 
 function showChartMessage(message) {
-    ["cpu-ram-empty", "response-empty", "network-empty"].forEach((id) => {
+    ["cpu-ram-empty", "response-empty", "network-empty", "latency-empty"].forEach((id) => {
         const el = document.getElementById(id);
         if (!el) {
             return;
@@ -175,16 +176,29 @@ function initCharts() {
         },
         options: buildCommonOptions(),
     });
+
+    const latencyCtx = document.getElementById("latency-chart").getContext("2d");
+    latencyChart = new Chart(latencyCtx, {
+        type: "line",
+        data: {
+            labels: [],
+            datasets: [
+                {label: "Agent response ms", data: [], borderColor: "#38BDF8", backgroundColor: "rgba(56, 189, 248, 0.08)", borderWidth: 2, tension: 0.3, pointRadius: 0, pointHoverRadius: 5, spanGaps: false, fill: true},
+            ],
+        },
+        options: buildCommonOptions(),
+    });
 }
 
 function updateCharts(readings, range = "15m") {
-    if (!chartLibraryAvailable || !cpuRamChart || !responseChart || !networkChart) {
+    if (!chartLibraryAvailable || !cpuRamChart || !responseChart || !networkChart || !latencyChart) {
         return;
     }
 
     const cpuRamEmpty = document.getElementById("cpu-ram-empty");
     const responseEmpty = document.getElementById("response-empty");
     const networkEmpty = document.getElementById("network-empty");
+    const latencyEmpty = document.getElementById("latency-empty");
     const hasEnoughHistory = readings.length >= 2;
 
     if (!hasEnoughHistory) {
@@ -193,6 +207,7 @@ function updateCharts(readings, range = "15m") {
         if (cpuRamEmpty) cpuRamEmpty.classList.add("hidden");
         if (responseEmpty) responseEmpty.classList.add("hidden");
         if (networkEmpty) networkEmpty.classList.add("hidden");
+        if (latencyEmpty) latencyEmpty.classList.add("hidden");
     }
 
     const points = readings
@@ -215,6 +230,7 @@ function updateCharts(readings, range = "15m") {
     cpuRamChart.options.scales.x.ticks.callback = tickCallback;
     responseChart.options.scales.x.ticks.callback = tickCallback;
     networkChart.options.scales.x.ticks.callback = tickCallback;
+    latencyChart.options.scales.x.ticks.callback = tickCallback;
 
     const cpuData = points.map((point) => ({
         x: point.timestamp,
@@ -236,6 +252,10 @@ function updateCharts(readings, range = "15m") {
         x: point.timestamp,
         y: normalizeChartMetric(point.item.network_upload_mbps),
     }));
+    const latencyData = points.map((point) => ({
+        x: point.timestamp,
+        y: normalizeChartMetric(point.item.response_time_ms),
+    }));
 
     cpuRamChart.data.labels = [];
     cpuRamChart.data.datasets[0].data = cpuData;
@@ -250,6 +270,10 @@ function updateCharts(readings, range = "15m") {
     networkChart.data.datasets[0].data = downloadData;
     networkChart.data.datasets[1].data = uploadData;
     networkChart.update();
+
+    latencyChart.data.labels = [];
+    latencyChart.data.datasets[0].data = latencyData;
+    latencyChart.update();
 }
 
 function normalizeChartMetric(value) {

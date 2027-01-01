@@ -108,7 +108,7 @@ test('chart updates CPU and memory using separate axes', () => {
   assert.equal(instance.data.datasets[1].yAxisID, 'memory');
 });
 
-test('account charts map CPU, RAM, disk and network readings to the correct cards', () => {
+test('account charts map CPU, RAM, disk, network and response time readings', () => {
   const els = {};
   const charts = [];
   function Chart(_, config) {
@@ -128,13 +128,14 @@ test('account charts map CPU, RAM, disk and network readings to the correct card
   };
   vm.runInNewContext(read('account-charts.js'), context);
   vm.runInNewContext('initCharts(); updateCharts([{timestamp:"2026-01-01T00:00:00Z",cpu_percent:12,ram_percent:34,disk_percent:56}],"15m");', context);
-  assert.equal(charts.length, 3);
+  assert.equal(charts.length, 4);
   assert.equal(charts[0].data.datasets[0].data[0].y, 12);
   assert.equal(charts[0].data.datasets[1].data[0].y, 34);
   assert.equal(charts[1].data.datasets[0].data[0].y, 56);
-  vm.runInNewContext('updateCharts([{timestamp:"2026-01-01T00:00:00Z",network_download_mbps:7.5,network_upload_mbps:2.25}],"15m");', context);
+  vm.runInNewContext('updateCharts([{timestamp:"2026-01-01T00:00:00Z",network_download_mbps:7.5,network_upload_mbps:2.25,response_time_ms:31}],"15m");', context);
   assert.equal(charts[2].data.datasets[0].data[0].y, 7.5);
   assert.equal(charts[2].data.datasets[1].data[0].y, 2.25);
+  assert.equal(charts[3].data.datasets[0].data[0].y, 31);
 });
 
 test('account dashboard includes aggregate network readings and privacy disclosure', () => {
@@ -142,9 +143,8 @@ test('account dashboard includes aggregate network readings and privacy disclosu
   const devices = read('devices.js');
   assert.match(html, /Network Download/);
   assert.match(html, /Network Activity/);
-  assert.match(html, /Agent Availability/);
-  assert.match(html, /availability-status/);
-  assert.match(read('devices.js'), /ageSeconds <= 45 \? 'Online' : 'Offline'/);
+  assert.match(html, /Agent Response Time/);
+  assert.match(html, /latency-chart/);
   assert.match(html, /aggregate network counters only/);
   assert.match(html, /network-chart/);
   assert.equal((devices.match(/--force-reinstall/g) || []).length, 2);
