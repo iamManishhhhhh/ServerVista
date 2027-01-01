@@ -110,6 +110,13 @@ test('account charts map CPU, RAM and disk readings to the correct cards', () =>
   assert.equal(charts[1].data.datasets[0].data[0].y, 56);
 });
 
+test('account dashboard uses one connected computer without a picker or device list', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'templates', 'devices.html'), 'utf8');
+  assert.match(html, /Connect this computer/);
+  assert.doesNotMatch(html, /device-picker/);
+  assert.doesNotMatch(html, /Connected devices/);
+});
+
 test('PKCE OAuth callback exchanges its code and reveals the account dashboard', async () => {
   const els = {};
   const local = new Map();

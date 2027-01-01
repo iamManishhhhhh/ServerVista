@@ -13,7 +13,7 @@ from flask import Response, current_app, jsonify, request
 
 DEVICE_RANGES = {"15m": "15 minutes", "1h": "1 hour", "24h": "24 hours"}
 MAX_NAME_LENGTH = 80
-MAX_DEVICES_PER_USER = 10
+MAX_DEVICES_PER_USER = 1
 
 
 def register_cloud_routes(app, connect_database):
@@ -183,7 +183,7 @@ def register_cloud_routes(app, connect_database):
                         WHERE owner_id = %s AND revoked_at IS NULL
                     """, (user_id,))
                     if cursor.fetchone()[0] >= MAX_DEVICES_PER_USER:
-                        return jsonify(error=f"You can connect up to {MAX_DEVICES_PER_USER} active devices."), 409
+                        return jsonify(error="Only one computer can be connected at a time. Remove the current one before connecting another."), 409
                     cursor.execute("""
                         INSERT INTO servervista_devices (id, owner_id, name, token_hash)
                         VALUES (%s, %s, %s, %s)

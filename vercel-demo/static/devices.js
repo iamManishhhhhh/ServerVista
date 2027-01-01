@@ -1,7 +1,7 @@
 const byId = id => document.getElementById(id);
 let service = null, accountSession = null, refreshTimer = null, oauthClient = null;
 let refreshPromise = null, deviceLoadPromise = null;
-let accountDevices = [], selectedDevice = null, selectedRange = '15m', chartsReady = false;
+let selectedDevice = null, selectedRange = '15m', chartsReady = false;
 let authMode = 'signup';
 
 function setMessage(id, text) { byId(id).textContent = text || ''; }
@@ -162,7 +162,6 @@ function showAccountState() {
   if (signedIn) { byId('privacy-panel').hidden = false; byId('privacy-toggle-btn').setAttribute('aria-expanded', 'true'); }
   byId('account-status').textContent = signedIn ? 'Signed in' : 'Sign in required';
   if (signedIn) {
-    byId('signed-in-as').textContent = accountSession.user?.email || 'Signed in';
     if (!chartsReady && typeof initCharts === 'function') { initCharts(); chartsReady = true; }
     loadDevices();
     clearInterval(refreshTimer);
@@ -273,21 +272,10 @@ byId('recovery-form').addEventListener('submit', async event => {
 });
 
 function renderDevices(devices) {
-  accountDevices = devices;
-  const list = byId('devices-list');
-  list.replaceChildren();
-  const picker = byId('device-picker');
   const activeDevices = devices.filter(device => !device.revoked);
   const previousId = selectedDevice?.id;
-  picker.replaceChildren();
-  for (const device of activeDevices) {
-    const option = document.createElement('option'); option.value = device.id; option.textContent = device.name;
-    picker.append(option);
-  }
   selectedDevice = activeDevices.find(device => device.id === previousId) || activeDevices[0] || null;
-  if (selectedDevice) picker.value = selectedDevice.id;
-  byId('revoke-device-btn').disabled = !selectedDevice;
-  byId('delete-history-btn').disabled = !selectedDevice;
+  byId('device-connect-card').hidden = Boolean(selectedDevice);
   byId('privacy-status-badge').textContent = selectedDevice ? (!selectedDevice.monitoring_enabled ? 'Paused' : selectedDevice.last_seen ? 'Monitoring enabled' : 'Waiting for device') : 'No active device';
   for (const id of ['pause-monitoring-btn', 'allow-monitoring-btn', 'pause-delete-btn', 'revoke-device-btn', 'delete-history-btn']) byId(id).disabled = !selectedDevice;
   if (selectedDevice) {
@@ -295,34 +283,13 @@ function renderDevices(devices) {
     byId('allow-monitoring-btn').disabled = selectedDevice.monitoring_enabled;
   }
   if (selectedDevice) loadDeviceDashboard(); else clearDashboard();
-  if (!devices.length) {
-    const empty = document.createElement('p'); empty.className = 'overview-subtitle'; empty.textContent = 'No devices yet. Add one above, then install the agent.';
-    list.append(empty); return;
-  }
-  for (const device of devices) {
-    const card = document.createElement('article');
-    const title = document.createElement('h3'); title.textContent = device.name;
-    const status = document.createElement('p'); status.className = 'overview-subtitle';
-    status.textContent = device.revoked ? 'Revoked' : device.last_seen ? 'Last seen ' + new Date(device.last_seen).toLocaleString() : 'Waiting for first reading';
-    card.append(title, status);
-    if (!device.revoked) {
-      const revoke = document.createElement('button'); revoke.type = 'button'; revoke.textContent = 'Revoke device';
-      revoke.addEventListener('click', async () => {
-        if (!confirm('Revoke this device token? It will stop sending readings.')) return;
-        try { await api('/api/account/devices/' + encodeURIComponent(device.id), {method: 'DELETE'}); await loadDevices(); }
-        catch (error) { setMessage('device-message', error.message); }
-      });
-      const choose = document.createElement('button'); choose.type = 'button'; choose.textContent = 'Open dashboard';
-      choose.addEventListener('click', () => { selectedDevice = device; byId('device-picker').value = device.id; loadDeviceDashboard(); });
-      card.append(choose, revoke);
-    }
-    list.append(card);
-  }
 }
 
 function clearDashboard() {
-  byId('system-hostname').textContent = 'No device selected';
-  byId('system-overview-subtitle').textContent = 'Add a device and run its agent to see system metrics.';
+  byId('system-hostname').textContent = selectedDevice?.name || 'No device selected';
+  byId('system-overview-subtitle').textContent = selectedDevice
+    ? 'No readings yet from ' + selectedDevice.name + '. Start its ServerVista agent to see metrics.'
+    : 'Connect this computer and run its ServerVista agent to see system metrics.';
   for (const id of ['metric-cpu', 'metric-ram', 'metric-disk', 'metric-response', 'metric-uptime']) byId(id).textContent = '—';
   for (const id of ['tag-cpu', 'tag-ram']) { byId(id).textContent = 'Waiting'; byId(id).classList.add('neutral'); }
   byId('sub-ram').textContent = '— / —'; byId('sub-disk').textContent = '— / —';
@@ -398,10 +365,6 @@ async function exportHistory(device) {
   } catch (error) { setMessage('device-message', error.message); }
 }
 
-byId('device-picker').addEventListener('change', () => {
-  selectedDevice = accountDevices.find(device => device.id === byId('device-picker').value) || null;
-  loadDeviceDashboard();
-});
 document.querySelectorAll('.range-btn').forEach(button => button.addEventListener('click', () => {
   selectedRange = button.dataset.range;
   document.querySelectorAll('.range-btn').forEach(item => { const active = item === button; item.classList.toggle('active', active); item.setAttribute('aria-pressed', String(active)); });
@@ -505,7 +468,7 @@ byId('copy-device-token').addEventListener('click', async () => {
 byId('signout').addEventListener('click', async () => {
   try { await oauthClient.auth.signOut(); } catch (_) { /* Local session still clears. */ }
   clearSession();
-  byId('devices-list').replaceChildren();
+  selectedDevice = null;
   showAccountState();
 });
 
