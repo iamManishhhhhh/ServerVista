@@ -6,10 +6,10 @@
 <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='accounts-1') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='devices.css', v='accounts-3') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='account-dashboard-9') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css', v='account-dashboard-10') }}">
 <script src="{{ url_for('static', filename='matrix.js', v='matrix-3') }}" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-<script src="{{ url_for('static', filename='devices.js', v='accounts-17') }}" defer></script>
+<script src="{{ url_for('static', filename='devices.js', v='accounts-19') }}" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
 <script src="{{ url_for('static', filename='account-charts.js', v='account-dashboard-5') }}" defer></script>
 </head>
@@ -53,7 +53,42 @@
   <p id="recovery-message" class="sub" role="status"></p>
 </section>
 <section id="account-panel" hidden>
-  <section class="privacy-card device-management" id="device-connect-card"><div class="history-heading"><div><h2>Connect this computer</h2><p class="overview-subtitle">Sign in here, then install the ServerVista agent on this computer to send its readings. One computer per account; remove the current one in Privacy to switch.</p></div><form id="device-form" class="form-grid"><label>Computer name<input id="device-name" maxlength="80" required placeholder="My MacBook"></label><div class="actions"><button type="submit" class="btn-accent">Connect this computer</button></div></form></div></section>
+  <section class="privacy-card device-management" id="device-connect-card" aria-labelledby="connect-heading">
+    <div class="device-enroll-layout">
+      <div class="device-enroll-copy">
+        <p class="section-kicker">COMPUTER SETUP</p>
+        <h2 id="connect-heading">Connect this computer</h2>
+        <p class="overview-subtitle">Add this computer first. ServerVista will then show a one-time token and the exact Terminal or PowerShell steps to start its agent.</p>
+        <ol class="setup-steps">
+          <li><span>1</span><div><strong>Name this computer</strong><small>Use a label you will recognize in the dashboard.</small></div></li>
+          <li><span>2</span><div><strong>Connect and copy its token</strong><small>The private token appears once after enrollment.</small></div></li>
+          <li><span>3</span><div><strong>Run the agent in a terminal</strong><small>Paste the token when asked, then type YES to allow readings.</small></div></li>
+        </ol>
+      </div>
+      <form id="device-form" class="form-grid device-enroll-form">
+        <label for="device-name">Computer name<input id="device-name" maxlength="80" required placeholder="My MacBook"></label>
+        <p class="form-help">One computer per account. Remove it from Privacy before connecting another.</p>
+        <div class="actions"><button type="submit" class="btn-accent">Connect this computer</button></div>
+        <p id="device-connect-message" class="form-feedback" role="status"></p>
+      </form>
+    </div>
+  </section>
+  <section class="privacy-card agent-setup-card" id="agent-panel" aria-labelledby="agent-setup-heading" hidden>
+    <div class="agent-setup-intro">
+      <p class="section-kicker">NEXT · START THE AGENT</p>
+      <h2 id="agent-setup-heading">Finish setup in your terminal</h2>
+      <p class="overview-subtitle">Copy your one-time token, choose your computer, and run the command in Terminal or PowerShell. The agent asks for consent before sending readings.</p>
+    </div>
+    <div class="agent-setup-layout">
+      <div class="token-panel"><label for="device-token">One-time device token</label><input id="device-token" readonly><button type="button" id="copy-device-token" class="btn-export">Copy token</button><p class="token-note">Keep this private. It is only shown once.</p></div>
+      <div class="terminal-panel">
+        <div class="terminal-panel-heading"><div><h3>Terminal commands</h3><p>Run these on the computer you just connected.</p></div><div class="os-switch" role="group" aria-label="Choose operating system"><button type="button" id="setup-mac-btn" class="os-option active" aria-pressed="true">macOS / Linux</button><button type="button" id="setup-windows-btn" class="os-option" aria-pressed="false">Windows</button></div></div>
+        <pre id="agent-setup" class="setup-code" aria-label="Agent installation commands"></pre>
+        <div class="terminal-panel-footer"><span>Paste the token at the hidden prompt, then type YES.</span><button type="button" id="copy-agent-setup" class="btn-accent">Copy command</button></div>
+      </div>
+    </div>
+    <p id="setup-message" class="setup-feedback" role="status"></p>
+  </section>
   <section class="overview-header" aria-label="System overview and controls"><div class="overview-title"><h1>System Overview</h1><p class="overview-subtitle" id="system-overview-subtitle">Your connected computer's latest readings.</p></div><div class="toolbar-right"><div class="segmented" role="group" aria-label="History time range"><button type="button" class="range-btn active" data-range="15m" aria-pressed="true">15m</button><button type="button" class="range-btn" data-range="1h" aria-pressed="false">1h</button><button type="button" class="range-btn" data-range="24h" aria-pressed="false">24h</button></div><button type="button" id="export-btn" class="btn-export">Export CSV</button></div></section>
   <div id="status-banner" class="status-banner hidden" role="status"></div>
   <section class="privacy-card" id="privacy-panel" aria-label="Privacy settings" hidden><div class="privacy-header"><h2>Privacy Settings</h2><span class="metric-tag neutral" id="privacy-status-badge">Waiting for device</span></div><div class="privacy-grid"><div class="privacy-block"><h3>Monitoring Controls</h3><div class="privacy-actions"><button type="button" id="pause-monitoring-btn" class="btn-export">Pause Monitoring</button><button type="button" id="allow-monitoring-btn" class="btn-accent">Allow Monitoring</button><button type="button" id="delete-history-btn" class="btn-danger">Delete All History</button><button type="button" id="pause-delete-btn" class="btn-danger">Pause &amp; Delete</button><button type="button" id="revoke-device-btn" class="btn-danger">Remove Device</button><button type="button" id="toggle-matrix-btn" class="btn-export">Disable Matrix Rain</button></div><p class="overview-subtitle">Pause blocks new readings from this device. The agent also asks for permission before it starts sending.</p><p id="device-message" class="overview-subtitle" role="status"></p></div><div class="privacy-block"><h3>Collected Data &amp; Storage</h3><ul class="privacy-list"><li>CPU and RAM usage</li><li>Disk usage and capacity</li><li>Network upload/download rates and totals</li><li>Operating system uptime</li><li>Machine hostname and OS</li></ul><p class="overview-subtitle">Private to your account • 24h retention • aggregate network counters only</p></div></div></section>
@@ -65,7 +100,6 @@
     </div>
   </section>
   <section class="charts-grid" aria-label="Historical performance charts"><article class="chart-card"><div class="chart-header"><div><h2>CPU &amp; RAM Utilization</h2><p class="chart-sub">Recorded system usage over selected window</p></div><div class="chart-keys"><span class="key-item"><i class="swatch swatch-cyan"></i>CPU</span><span class="key-item"><i class="swatch swatch-purple"></i>RAM</span></div></div><div class="chart-wrapper"><canvas id="cpu-ram-chart"></canvas><div class="chart-empty" id="cpu-ram-empty">Connect a device to collect its readings.</div></div></article><article class="chart-card"><div class="chart-header"><div><h2>Disk Utilization</h2><p class="chart-sub">Recorded disk usage over selected window</p></div><div class="chart-keys"><span class="key-item"><i class="swatch swatch-purple"></i>Disk</span></div></div><div class="chart-wrapper"><canvas id="response-chart"></canvas><div class="chart-empty" id="response-empty">Connect a device to collect its readings.</div></div></article><article class="chart-card network-chart-card"><div class="chart-header"><div><h2>Network Activity</h2><p class="chart-sub">Aggregate upload and download throughput</p></div><div class="chart-keys"><span class="key-item"><i class="swatch swatch-cyan"></i>Download Mbps</span><span class="key-item"><i class="swatch swatch-purple"></i>Upload Mbps</span></div></div><div class="chart-wrapper"><canvas id="network-chart"></canvas><div class="chart-empty" id="network-empty">Connect a device to collect its readings.</div></div></article><article class="chart-card latency-chart-card"><div class="chart-header"><div><h2>Agent Response Time</h2><p class="chart-sub">Round-trip time for agent check-ins</p></div><div class="chart-keys"><span class="key-item"><i class="swatch swatch-cyan"></i>Milliseconds</span></div></div><div class="chart-wrapper"><canvas id="latency-chart"></canvas><div class="chart-empty" id="latency-empty">Waiting for agent response samples.</div></div></article></section>
-  <section class="privacy-card" id="agent-panel" hidden><h2>Connect this computer</h2><p class="overview-subtitle">The token is shown once. Keep it private. The agent asks for consent before sending CPU, memory, disk, aggregate network throughput and totals, uptime, OS, and hostname readings.</p><label>One-time device token<input id="device-token" readonly></label><div class="privacy-actions"><button type="button" id="copy-device-token" class="btn-accent">Copy one-time token</button><button type="button" id="copy-agent-setup" class="btn-export">Copy macOS/Linux setup</button><button type="button" id="copy-windows-setup" class="btn-export">Copy Windows setup</button></div><pre id="agent-setup" class="setup-code"></pre><p class="overview-subtitle">If you lose the token, revoke this device and enroll it again.</p></section>
 </section>
 </main>
 </body>

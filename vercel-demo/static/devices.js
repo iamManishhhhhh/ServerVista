@@ -521,7 +521,7 @@ async function loadDevices() {
 
 byId('device-form').addEventListener('submit', async event => {
   event.preventDefault();
-  setMessage('device-message', 'Enrolling device…');
+  setMessage('device-connect-message', 'Connecting this computer…');
   try {
     const data = await api('/api/account/devices', {
       method: 'POST', body: JSON.stringify({name: byId('device-name').value.trim()})
@@ -529,11 +529,11 @@ byId('device-form').addEventListener('submit', async event => {
     byId('device-token').value = data.device_token;
     byId('agent-panel').hidden = false;
     showSetup('mac');
-    setMessage('device-message', 'Device enrolled. Copy the token now; it will not be shown again.');
+    setMessage('setup-message', 'Device connected. Copy its token and finish setup below; the token will not be shown again.');
     byId('device-name').value = '';
     await loadDevices();
     byId('agent-panel').scrollIntoView({behavior: 'smooth', block: 'start'});
-  } catch (error) { setMessage('device-message', error.message); }
+  } catch (error) { setMessage('device-connect-message', error.message); }
 });
 
 function setupText(os) {
@@ -542,19 +542,30 @@ function setupText(os) {
   return `python3 -m venv .venv\ncurl -fsSL "${url}/downloads/servervista-agent.zip" -o servervista-agent.zip\n.venv/bin/python -m pip install --force-reinstall ./servervista-agent.zip\n.venv/bin/servervista-agent --server-url "${url}"\nPaste the device token when prompted (input is hidden).`;
 }
 
-function showSetup(os) { byId('agent-setup').textContent = setupText(os); }
+let setupPlatform = 'mac';
+function showSetup(os) {
+  setupPlatform = os;
+  byId('agent-setup').textContent = setupText(os);
+  const isWindows = os === 'windows';
+  byId('setup-mac-btn').classList.toggle('active', !isWindows);
+  byId('setup-windows-btn').classList.toggle('active', isWindows);
+  byId('setup-mac-btn').setAttribute('aria-pressed', String(!isWindows));
+  byId('setup-windows-btn').setAttribute('aria-pressed', String(isWindows));
+}
+byId('setup-mac-btn').addEventListener('click', () => showSetup('mac'));
+byId('setup-windows-btn').addEventListener('click', () => showSetup('windows'));
 byId('copy-agent-setup').addEventListener('click', async () => {
-  showSetup('mac'); await navigator.clipboard.writeText(byId('agent-setup').textContent);
-  setMessage('device-message', 'macOS/Linux setup copied. Keep the token private.');
-});
-byId('copy-windows-setup').addEventListener('click', async () => {
-  showSetup('windows'); await navigator.clipboard.writeText(byId('agent-setup').textContent);
-  setMessage('device-message', 'Windows setup copied. Keep the token private.');
+  try {
+    await navigator.clipboard.writeText(byId('agent-setup').textContent);
+    setMessage('setup-message', (setupPlatform === 'windows' ? 'Windows' : 'macOS/Linux') + ' terminal command copied. Paste the device token only into the agent prompt.');
+  } catch (_) { setMessage('setup-message', 'Clipboard access is unavailable. Select and copy the command shown above.'); }
 });
 
 byId('copy-device-token').addEventListener('click', async () => {
-  await navigator.clipboard.writeText(byId('device-token').value);
-  setMessage('device-message', 'One-time token copied. Paste it only into the ServerVista agent prompt.');
+  try {
+    await navigator.clipboard.writeText(byId('device-token').value);
+    setMessage('setup-message', 'One-time token copied. Paste it only into the ServerVista agent prompt.');
+  } catch (_) { setMessage('setup-message', 'Clipboard access is unavailable. Select and copy the token manually.'); }
 });
 
 byId('signout').addEventListener('click', async () => {

@@ -772,3 +772,61 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+/* Guided device enrollment and terminal setup. */
+.device-enroll-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(270px, .8fr); gap: 28px; align-items: center; }
+.section-kicker { margin: 0 0 7px; color: #829486; font-size: 10px; font-weight: 650; letter-spacing: .12em; }
+.device-enroll-copy h2, .agent-setup-intro h2 { margin: 0; color: var(--text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 20px; font-weight: 650; letter-spacing: -.03em; }
+.device-enroll-copy > .overview-subtitle, .agent-setup-intro > .overview-subtitle { max-width: 650px; margin-top: 6px; }
+.setup-steps { display: grid; gap: 11px; margin: 18px 0 0; padding: 0; list-style: none; }
+.setup-steps li { display: grid; grid-template-columns: 27px minmax(0, 1fr); align-items: start; gap: 10px; }
+.setup-steps li > span { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid #34463a; border-radius: 50%; color: #a9b7ac; font-family: var(--mono); font-size: 10px; }
+.setup-steps strong, .setup-steps small { display: block; }
+.setup-steps strong { color: #dce7de; font-size: 12px; font-weight: 600; }
+.setup-steps small { margin-top: 2px; color: var(--text-dim); font-size: 11px; line-height: 1.45; }
+.device-enroll-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 18px; border: 1px solid var(--border); border-radius: 9px; background: #0c130e; }
+.device-enroll-form label { display: grid; gap: 7px; color: #c0cbc2; font-size: 12px; font-weight: 550; }
+.device-enroll-form input { width: 100%; min-height: 44px; padding-inline: 12px; border: 1px solid #304237; border-radius: 7px; background: #090e0a; color: var(--text); }
+.device-enroll-form input::placeholder { color: #748478; }
+.form-help { color: #87968a; font-size: 10px; line-height: 1.5; }
+.form-feedback { min-height: 16px; color: #a7b8aa; font-size: 10px; line-height: 1.45; }
+.device-enroll-form .actions button { width: 100%; min-height: 42px; }
+.agent-setup-card { gap: 16px; scroll-margin-top: 88px; }
+.agent-setup-intro h2 { font-size: 18px; }
+.agent-setup-layout { display: grid; grid-template-columns: minmax(200px, .65fr) minmax(0, 1.35fr); gap: 12px; align-items: stretch; }
+.token-panel, .terminal-panel { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 9px; background: #0c130e; }
+.token-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; }
+.token-panel label { color: #bdc9bf; font-size: 11px; font-weight: 600; }
+.token-panel input { width: 100%; min-height: 42px; padding-inline: 10px; border: 1px solid #35483a; border-radius: 6px; background: #080d09; color: #dbe8dd; font-family: var(--mono); font-size: 11px; }
+.token-panel .btn-export { color: #c4d0c6; }
+.token-note { color: #859488; font-size: 10px; }
+.terminal-panel { display: flex; flex-direction: column; gap: 12px; }
+.terminal-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.terminal-panel-heading h3 { color: #e2eae3; font-size: 12px; font-weight: 620; }
+.terminal-panel-heading p { margin-top: 2px; color: #89998c; font-size: 10px; }
+.os-switch { display: inline-flex; flex: 0 0 auto; gap: 3px; padding: 3px; border: 1px solid #27372b; border-radius: 7px; background: #080d09; }
+.os-option { min-height: 32px; padding: 5px 9px; border: 0; border-radius: 5px; background: transparent; color: #9eada1; font: inherit; font-size: 10px; cursor: pointer; }
+.os-option.active { background: #1b2a1f; color: #dce8de; }
+.setup-code { max-height: 190px; margin: 0; overflow: auto; border-color: #25352a; border-radius: 7px; background: #080d09; color: #c6d5c9; font-size: 11px; }
+.terminal-panel-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.terminal-panel-footer > span { color: #8c9a8f; font-size: 10px; line-height: 1.45; }
+.terminal-panel-footer button { flex: 0 0 auto; }
+.setup-feedback { min-height: 18px; color: #b3c5b7; font-size: 11px; }
+@media (max-width: 820px) {
+    .device-enroll-layout { grid-template-columns: minmax(0, 1fr) minmax(250px, .85fr); gap: 16px; }
+    .agent-setup-layout { grid-template-columns: minmax(180px, .7fr) minmax(0, 1.3fr); }
+    .terminal-panel-heading { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 680px) {
+    .device-enroll-layout, .agent-setup-layout { grid-template-columns: 1fr; gap: 12px; }
+    .device-enroll-form { padding: 14px; }
+    .setup-steps { margin-top: 14px; }
+    .terminal-panel-heading { flex-direction: row; align-items: center; flex-wrap: wrap; }
+    .terminal-panel-footer { align-items: flex-start; flex-direction: column; }
+    .terminal-panel-footer button { width: 100%; }
+}
+@media (max-width: 390px) {
+    .os-switch { width: 100%; }
+    .os-option { flex: 1; }
+    .token-panel, .terminal-panel { padding: 13px; }
+}

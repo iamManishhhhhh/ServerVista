@@ -124,8 +124,22 @@ test('account dashboard includes responsive alerts and estimated 24 hour uptime'
   assert.match(script, /checkInAge > 45 \? 'Offline'/);
   assert.match(script, /liveBadge\.classList\.add\('paused'\)/);
   assert.match(css, /@media \(max-width: 680px\)/);
-  assert.match(html, /account-dashboard-9/);
-  assert.match(html, /accounts-17/);
+  assert.match(html, /account-dashboard-10/);
+  assert.match(html, /accounts-19/);
+});
+
+test('device enrollment explains the token and terminal setup before and after connecting', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'templates', 'devices.html'), 'utf8');
+  const script = read('devices.js');
+  assert.match(html, /Name this computer/);
+  assert.match(html, /Connect and copy its token/);
+  assert.match(html, /Run the agent in a terminal/);
+  assert.match(html, /id="setup-mac-btn"/);
+  assert.match(html, /id="setup-windows-btn"/);
+  assert.match(html, /id="device-token" readonly/);
+  assert.match(script, /Invoke-WebRequest -Uri/);
+  assert.match(script, /curl -fsSL/);
+  assert.match(script, /Paste the device token only into the agent prompt/);
 });
 
 test('account charts map CPU, RAM, disk, network and response time readings', () => {
