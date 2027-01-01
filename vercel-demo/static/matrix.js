@@ -2,7 +2,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const canvas = document.getElementById('matrix-bg');
   const button = document.getElementById('rain');
   const note = document.getElementById('rain-note');
-  if (!canvas || !button) return;
+  if (!canvas) return;
 
   const ctx = canvas.getContext('2d');
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -39,16 +39,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const available = Boolean(ctx) && !motion.matches;
     const running = enabled && available;
     canvas.classList.toggle('hidden', !running);
-    button.disabled = !available;
-    button.textContent = 'Matrix rain: ' + (running ? 'On' : 'Off');
-    button.setAttribute('aria-pressed', String(running));
-    note.textContent = motion.matches ? 'Animation is off because reduced motion is enabled.' :
+    if (button) {
+      button.disabled = !available;
+      button.textContent = 'Matrix rain: ' + (running ? 'On' : 'Off');
+      button.setAttribute('aria-pressed', String(running));
+    }
+    if (note) note.textContent = motion.matches ? 'Animation is off because reduced motion is enabled.' :
       !ctx ? 'Canvas animation is unavailable in this browser.' : 'Decorative background animation.';
     if (!running && frame !== null) { cancelAnimationFrame(frame); frame = null; }
     if (running && frame === null) { resize(); lastFrame = 0; frame = requestAnimationFrame(draw); }
   }
 
-  button.addEventListener('click', () => {
+  if (button) button.addEventListener('click', () => {
     enabled = !enabled;
     try { localStorage.setItem(key, enabled ? 'on' : 'off'); } catch (_) {}
     sync();

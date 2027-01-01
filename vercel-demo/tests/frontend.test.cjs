@@ -53,6 +53,30 @@ test('rain stops frames, remembers choice and respects reduced motion', () => {
   assert.equal(button.attrs['aria-pressed'], 'false');
 });
 
+test('dashboard matrix toggle initializes without the runtime demo rain button', () => {
+  const canvas = element();
+  canvas.getContext = () => ({fillRect() {}, fillText() {}});
+  const storage = new Map();
+  const motion = {matches: false, addEventListener() {}};
+  let ready;
+  const browserWindow = {innerWidth: 800, innerHeight: 600, matchMedia: () => motion, addEventListener() {}};
+  vm.runInNewContext(read('matrix.js'), {
+    document: {addEventListener(_, fn) { ready = fn; }, getElementById: id => id === 'matrix-bg' ? canvas : null},
+    window: browserWindow,
+    localStorage: {getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v)},
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {}
+  });
+  ready();
+  assert.equal(typeof browserWindow.setMatrixRainEnabled, 'function');
+  browserWindow.setMatrixRainEnabled(false);
+  assert.equal(storage.get('servervista_matrix_rain'), 'off');
+  assert.equal(canvas.classList.contains('hidden'), true);
+  browserWindow.setMatrixRainEnabled(true);
+  assert.equal(storage.get('servervista_matrix_rain'), 'on');
+  assert.equal(canvas.classList.contains('hidden'), false);
+});
+
 test('CSV contains UTC timestamp, units and blank unavailable values', () => {
   const els = {};
   const context = {
