@@ -53,6 +53,11 @@ document.addEventListener('DOMContentLoaded', () => {
     try { localStorage.setItem(key, enabled ? 'on' : 'off'); } catch (_) {}
     sync();
   });
+  window.setMatrixRainEnabled = nextEnabled => {
+    enabled = Boolean(nextEnabled);
+    try { localStorage.setItem(key, enabled ? 'on' : 'off'); } catch (_) {}
+    sync();
+  };
   window.addEventListener('resize', resize);
   motion.addEventListener('change', sync);
   sync();

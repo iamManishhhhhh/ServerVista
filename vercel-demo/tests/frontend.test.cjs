@@ -24,10 +24,11 @@ test('rain stops frames, remembers choice and respects reduced motion', () => {
   let motionListener, scheduled = 0, cancelled = 0;
   const motion = {matches: false, addEventListener(_, fn) { motionListener = fn; }};
   const storage = new Map();
+  const browserWindow = {innerWidth: 800, innerHeight: 600, matchMedia: () => motion, addEventListener() {}};
   let ready;
   vm.runInNewContext(read('matrix.js'), {
     document: {addEventListener(_, fn) { ready = fn; }, getElementById: id => elements[id]},
-    window: {innerWidth: 800, innerHeight: 600, matchMedia: () => motion, addEventListener() {}},
+    window: browserWindow,
     localStorage: {getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v)},
     requestAnimationFrame: () => ++scheduled, cancelAnimationFrame: () => cancelled++
   });
@@ -40,6 +41,13 @@ test('rain stops frames, remembers choice and respects reduced motion', () => {
   assert.equal(canvas.classList.contains('hidden'), true);
   button.fire('click');
   assert.equal(button.attrs['aria-pressed'], 'true');
+  assert.equal(typeof browserWindow.setMatrixRainEnabled, 'function');
+  browserWindow.setMatrixRainEnabled(false);
+  assert.equal(storage.get('servervista_matrix_rain'), 'off');
+  assert.equal(canvas.classList.contains('hidden'), true);
+  browserWindow.setMatrixRainEnabled(true);
+  assert.equal(storage.get('servervista_matrix_rain'), 'on');
+  assert.equal(canvas.classList.contains('hidden'), false);
   motion.matches = true; motionListener();
   assert.equal(button.disabled, true);
   assert.equal(button.attrs['aria-pressed'], 'false');

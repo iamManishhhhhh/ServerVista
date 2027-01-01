@@ -444,9 +444,11 @@ byId('revoke-device-btn').addEventListener('click', async () => {
 });
 byId('toggle-matrix-btn').addEventListener('click', () => {
   const enabled = localStorage.getItem('servervista_matrix_rain') === 'off';
-  window.setMatrixRainEnabled?.(enabled);
+  if (window.setMatrixRainEnabled) window.setMatrixRainEnabled(enabled);
   byId('toggle-matrix-btn').textContent = enabled ? 'Disable Matrix Rain' : 'Enable Matrix Rain';
 });
+byId('toggle-matrix-btn').textContent = localStorage.getItem('servervista_matrix_rain') === 'off'
+  ? 'Enable Matrix Rain' : 'Disable Matrix Rain';
 
 async function loadDevices() {
   if (deviceLoadPromise) return deviceLoadPromise;
