@@ -297,7 +297,61 @@ function clearDashboard() {
   byId('tag-network').textContent = 'Waiting'; byId('tag-network').classList.add('neutral');
   byId('disk-progress-fill').style.width = '0%'; byId('disk-progress-track').setAttribute('aria-valuenow', '0');
   byId('status-banner').classList.add('hidden');
+  renderOpsSummary(null, null);
   if (chartsReady) updateCharts([], selectedRange);
+}
+
+function formatDuration(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  const hours = Math.floor(total / 3600), minutes = Math.floor(total % 3600 / 60);
+  return hours ? hours + 'h ' + minutes + 'm' : (total > 0 && minutes === 0 ? '<1m' : minutes + 'm');
+}
+
+function renderOpsSummary(reading, availability) {
+  const list = byId('alerts-list');
+  const alerts = [];
+  if (!selectedDevice) alerts.push({kind: 'neutral', text: 'Connect a computer to enable monitoring alerts.'});
+  else if (!selectedDevice.monitoring_enabled) alerts.push({kind: 'neutral', text: 'Monitoring is paused.'});
+  else if (!selectedDevice.last_seen) alerts.push({kind: 'neutral', text: 'Waiting for the agent’s first check-in.'});
+  else {
+    const ageSeconds = Math.max(0, (Date.now() - Date.parse(selectedDevice.last_seen)) / 1000);
+    if (ageSeconds > 45) alerts.push({kind: 'crit', text: 'Agent offline · last check-in ' + formatDuration(ageSeconds) + ' ago.'});
+    if (reading?.cpu_percent != null && Number(reading.cpu_percent) >= 85) alerts.push({kind: 'warn', text: 'CPU usage is high (' + Number(reading.cpu_percent).toFixed(1) + '%).'});
+    if (reading?.ram_percent != null && Number(reading.ram_percent) >= 90) alerts.push({kind: 'warn', text: 'Memory usage is high (' + Number(reading.ram_percent).toFixed(1) + '%).'});
+    if (reading?.disk_percent != null && Number(reading.disk_percent) >= 90) alerts.push({kind: 'warn', text: 'Disk usage is high (' + Number(reading.disk_percent).toFixed(1) + '%).'});
+    if (!reading && ageSeconds <= 45) alerts.push({kind: 'neutral', text: 'Waiting for the agent’s first reading.'});
+    if (alerts.length === 0) alerts.push({kind: 'healthy', text: 'No active alerts. Your computer is checking in normally.'});
+  }
+  list.replaceChildren();
+  alerts.forEach(alert => {
+    const item = document.createElement('li');
+    item.className = 'alert-item ' + alert.kind;
+    const dot = document.createElement('span');
+    dot.className = 'alert-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const message = document.createElement('span');
+    message.textContent = alert.text;
+    item.append(dot, message);
+    list.append(item);
+  });
+  const activeCount = alerts.filter(alert => alert.kind === 'warn' || alert.kind === 'crit').length;
+  byId('alert-count').textContent = activeCount ? activeCount + (activeCount === 1 ? ' alert' : ' alerts') : (alerts[0]?.kind === 'healthy' ? 'All clear' : 'Status');
+  byId('alert-count').classList.toggle('neutral', activeCount === 0);
+  byId('alert-count').classList.toggle('warn', activeCount > 0 && !alerts.some(alert => alert.kind === 'crit'));
+  byId('alert-count').classList.toggle('crit', alerts.some(alert => alert.kind === 'crit'));
+
+  const uptime = availability?.uptime_percent;
+  const value = byId('uptime-value'), fill = byId('uptime-fill'), track = byId('uptime-track');
+  if (!selectedDevice || uptime == null || !selectedDevice.last_seen) {
+    value.textContent = '—'; fill.style.width = '0%'; track.setAttribute('aria-valuenow', '0');
+    byId('uptime-detail').textContent = selectedDevice ? 'Waiting for check-in history.' : 'Connect a computer to start tracking uptime.';
+    return;
+  }
+  const percent = Math.max(0, Math.min(100, Number(uptime)));
+  value.textContent = percent.toFixed(2) + '%';
+  fill.style.width = percent + '%';
+  track.setAttribute('aria-valuenow', percent.toFixed(2));
+  byId('uptime-detail').textContent = formatDuration(availability.online_seconds) + ' online of ' + formatDuration(availability.window_seconds) + ' tracked · estimated from 15s check-ins.';
 }
 
 function formatBytes(value) { return value == null ? '—' : (Number(value) / (1024 ** 3)).toFixed(1) + ' GB'; }
@@ -328,7 +382,7 @@ function renderDeviceMetrics(reading, data = {}) {
   if (!reading) { clearDashboard(); return; }
   const setPercent = (id, value) => byId(id).textContent = value == null ? '—' : Number(value).toFixed(1) + '%';
   setPercent('metric-cpu', reading.cpu_percent); setMetricTag('tag-cpu', reading.cpu_percent, 65, 85);
-  setPercent('metric-ram', reading.ram_percent); setMetricTag('tag-ram', reading.ram_percent, 70, 85);
+  setPercent('metric-ram', reading.ram_percent); setMetricTag('tag-ram', reading.ram_percent, 70, 90);
   byId('metric-network-download').textContent = formatNetworkRate(reading.network_download_mbps);
   byId('sub-network').textContent = 'Upload ' + formatNetworkRate(reading.network_upload_mbps) + ' • received ' + formatNetworkBytes(reading.network_bytes_received) + ' • sent ' + formatNetworkBytes(reading.network_bytes_sent);
   byId('tag-network').textContent = reading.network_download_mbps == null && reading.network_upload_mbps == null ? 'Waiting' : 'Live';
@@ -355,6 +409,7 @@ async function loadDeviceDashboard() {
     if (selectedDevice?.id !== requestedDeviceId || selectedRange !== requestedRange) return;
     const latest = data.readings?.at(-1);
     renderDeviceMetrics(latest, data);
+    renderOpsSummary(latest, data.availability);
     if (chartsReady) updateCharts(data.readings || [], requestedRange);
     byId('status-banner').textContent = latest ? '' : 'No readings yet. Start the ServerVista agent on this computer.';
     byId('status-banner').classList.toggle('hidden', Boolean(latest));

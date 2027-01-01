@@ -6,6 +6,34 @@ import urllib.request
 from unittest.mock import patch
 
 from app import app
+from cloud import calculate_availability
+
+
+class AvailabilitySummaryTests(unittest.TestCase):
+    def test_availability_caps_online_time_at_the_offline_threshold(self):
+        from datetime import datetime, timedelta, timezone
+
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        now = start + timedelta(seconds=120)
+        samples = [start, start + timedelta(seconds=15),
+                   start + timedelta(seconds=30), start + timedelta(seconds=100)]
+
+        summary = calculate_availability(samples, start, now)
+
+        self.assertEqual(summary, {
+            "uptime_percent": 79.17,
+            "online_seconds": 95,
+            "window_seconds": 120,
+        })
+
+    def test_availability_window_does_not_precede_device_creation(self):
+        from datetime import datetime, timedelta, timezone
+
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        summary = calculate_availability([], now - timedelta(days=3), now)
+
+        self.assertEqual(summary["window_seconds"], 86400)
+        self.assertEqual(summary["uptime_percent"], 0)
 
 
 class AuthVerifierTests(unittest.TestCase):

@@ -8,7 +8,7 @@ import os
 import secrets
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
 from flask import Response, current_app, jsonify, request
@@ -16,6 +16,26 @@ from flask import Response, current_app, jsonify, request
 DEVICE_RANGES = {"15m": "15 minutes", "1h": "1 hour", "24h": "24 hours"}
 MAX_NAME_LENGTH = 80
 MAX_DEVICES_PER_USER = 1
+HEARTBEAT_SECONDS = 15
+OFFLINE_AFTER_SECONDS = HEARTBEAT_SECONDS * 3
+
+
+def calculate_availability(sample_times, created_at, now):
+    """Estimate online time from 15-second readings, capped at a 45-second gap."""
+    window_start = max(created_at, now - timedelta(hours=24))
+    window_seconds = max(0.0, (now - window_start).total_seconds())
+    samples = sorted(t for t in sample_times if window_start <= t <= now)
+    online_seconds = 0.0
+    for index, sampled_at in enumerate(samples):
+        next_at = samples[index + 1] if index + 1 < len(samples) else now
+        online_until = min(next_at, sampled_at + timedelta(seconds=OFFLINE_AFTER_SECONDS), now)
+        online_seconds += max(0.0, (online_until - sampled_at).total_seconds())
+    uptime_percent = (online_seconds / window_seconds * 100) if window_seconds else 0.0
+    return {
+        "uptime_percent": round(min(100.0, uptime_percent), 2),
+        "online_seconds": round(online_seconds),
+        "window_seconds": round(window_seconds),
+    }
 
 
 def register_cloud_routes(app, connect_database):
@@ -395,7 +415,8 @@ def register_cloud_routes(app, connect_database):
         try:
             with connect_database() as connection:
                 ensure_device_tables(connection)
-                if owned_device(connection, device_id, user_id) is None:
+                device = owned_device(connection, device_id, user_id)
+                if device is None:
                     return jsonify(error="Device not found."), 404
                 with connection.cursor() as cursor:
                     cursor.execute("""
@@ -425,6 +446,16 @@ def register_cloud_routes(app, connect_database):
                         ORDER BY sampled_at DESC LIMIT 1
                     """, (device_id, DEVICE_RANGES[window]))
                     identity = cursor.fetchone()
+                    cursor.execute("""
+                        SELECT sampled_at FROM servervista_device_readings
+                        WHERE device_id = %s AND sampled_at >= NOW() - INTERVAL '24 hours'
+                        ORDER BY sampled_at
+                    """, (device_id,))
+                    availability_samples = [row[0] for row in cursor.fetchall()]
+                    summary_now = datetime.now(timezone.utc)
+                    availability = calculate_availability(
+                        availability_samples, device[2], summary_now
+                    )
             readings = [{"timestamp": row[0], "cpu_percent": float(row[1]) if row[1] is not None else None,
                          "ram_percent": float(row[2]) if row[2] is not None else None,
                          "disk_percent": float(row[3]) if row[3] is not None else None,
@@ -442,7 +473,8 @@ def register_cloud_routes(app, connect_database):
                         for row in rows]
             response = jsonify(readings=readings, range=window,
                                hostname=identity[0] if identity else None,
-                               os_name=identity[1] if identity else None)
+                               os_name=identity[1] if identity else None,
+                               availability=availability)
             response.headers["Cache-Control"] = "no-store"
             return response
         except Exception:

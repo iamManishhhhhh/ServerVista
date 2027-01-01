@@ -108,6 +108,21 @@ test('chart updates CPU and memory using separate axes', () => {
   assert.equal(instance.data.datasets[1].yAxisID, 'memory');
 });
 
+test('account dashboard includes responsive alerts and estimated 24 hour uptime', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'templates', 'devices.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'static', 'dashboard.css'), 'utf8');
+  const script = read('devices.js');
+  assert.match(html, /aria-label="System alerts and uptime"/);
+  assert.match(html, /id="alerts-list"/);
+  assert.match(html, /id="uptime-value"/);
+  assert.match(css, /\.ops-summary-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,1fr\) minmax\(260px,\.9fr\)/);
+  assert.match(css, /@media\s*\(max-width:650px\)\s*\{\.ops-summary-grid\s*\{grid-template-columns:1fr/);
+  assert.match(script, /Number\(reading\.cpu_percent\) >= 85/);
+  assert.match(script, /Number\(reading\.ram_percent\) >= 90/);
+  assert.match(script, /Number\(reading\.disk_percent\) >= 90/);
+  assert.match(script, /estimated from 15s check-ins/);
+});
+
 test('account charts map CPU, RAM, disk, network and response time readings', () => {
   const els = {};
   const charts = [];
