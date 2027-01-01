@@ -149,10 +149,12 @@ test('account dashboard includes aggregate network readings and privacy disclosu
 
 test('account dashboard uses one connected computer without a picker or device list', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'templates', 'devices.html'), 'utf8');
+  const devices = read('devices.js');
   assert.match(html, /Connect this computer/);
   assert.doesNotMatch(html, /device-picker/);
   assert.doesNotMatch(html, /Connected devices/);
-  assert.ok(html.indexOf('id="device-connect-card"') < html.indexOf('class="metrics-grid"'));
+  assert.ok(html.indexOf('id="device-connect-card"') < html.indexOf('class="overview-header"'));
+  assert.match(devices, /device-connect-card'\)\.scrollIntoView/);
 });
 
 test('PKCE OAuth callback exchanges its code and reveals the account dashboard', async () => {

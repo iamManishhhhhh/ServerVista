@@ -418,7 +418,11 @@ byId('delete-history-btn').addEventListener('click', async () => {
 });
 byId('revoke-device-btn').addEventListener('click', async () => {
   if (!selectedDevice || !confirm('Stop monitoring this device? Its agent token will be revoked.')) return;
-  try { await api('/api/account/devices/' + encodeURIComponent(selectedDevice.id), {method:'DELETE'}); setMessage('device-message', 'Device monitoring stopped. Enroll it again to reconnect.'); await loadDevices(); }
+  try {
+    await api('/api/account/devices/' + encodeURIComponent(selectedDevice.id), {method:'DELETE'});
+    await loadDevices();
+    if (!selectedDevice) byId('device-connect-card').scrollIntoView({behavior:'smooth', block:'start'});
+  }
   catch (error) { setMessage('device-message', error.message); }
 });
 byId('toggle-matrix-btn').addEventListener('click', () => {
