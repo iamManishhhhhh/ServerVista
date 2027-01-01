@@ -105,7 +105,7 @@ test('account charts map CPU, RAM and disk readings to the correct cards', () =>
 test('PKCE OAuth callback exchanges its code and reveals the account dashboard', async () => {
   const els = {};
   const local = new Map();
-  const session = new Map([['servervista_account_session', 'stale-tab-copy']]);
+  const session = new Map([['servervista_account_session', 'stale-tab-copy'], ['servervista_oauth_pending', 'google']]);
   const calls = [];
   const freshSession = {access_token:'fresh-access', refresh_token:'fresh-refresh', expires_at:4102444800, user:{email:'person@example.com'}};
   let options;
@@ -155,4 +155,5 @@ test('PKCE OAuth callback exchanges its code and reveals the account dashboard',
   assert.equal(els['auth-panel'].hidden, true);
   assert.equal(els['account-panel'].hidden, false);
   assert.equal(session.has('servervista_account_session'), false);
+  assert.equal(session.has('servervista_oauth_pending'), false);
 });

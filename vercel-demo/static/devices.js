@@ -39,6 +39,7 @@ async function loadService() {
   if (oauthClient) {
     const callback = new URLSearchParams(location.search);
     const code = callback.get('code');
+    const pendingOAuth = sessionStorage.getItem('servervista_oauth_pending');
     const accessToken = recovery.get('access_token');
     const refreshToken = recovery.get('refresh_token');
     if (code) {
@@ -46,9 +47,11 @@ async function loadService() {
         const {data, error} = await oauthClient.auth.exchangeCodeForSession(code);
         if (error) throw error;
         if (data.session) saveSession(data.session);
+        sessionStorage.removeItem('servervista_oauth_pending');
         history.replaceState(null, '', location.pathname);
       } catch (error) {
         setMessage('auth-message', error.message || 'Google sign-in could not finish. Please try again.');
+        sessionStorage.removeItem('servervista_oauth_pending');
         history.replaceState(null, '', location.pathname);
       }
     } else if (accessToken && refreshToken) {
@@ -56,23 +59,33 @@ async function loadService() {
         const {data, error} = await oauthClient.auth.setSession({access_token: accessToken, refresh_token: refreshToken});
         if (error) throw error;
         if (data.session) saveSession(data.session);
+        sessionStorage.removeItem('servervista_oauth_pending');
         history.replaceState(null, '', location.pathname + location.search);
       } catch (error) {
         setMessage('auth-message', error.message || 'Social sign-in failed. Try again.');
+        sessionStorage.removeItem('servervista_oauth_pending');
         history.replaceState(null, '', location.pathname + location.search);
       }
     } else if (callback.get('error_description') || callback.get('error') || recovery.get('error_description')) {
       setMessage('auth-message', callback.get('error_description') || callback.get('error') || recovery.get('error_description'));
+      sessionStorage.removeItem('servervista_oauth_pending');
       history.replaceState(null, '', location.pathname + location.search);
     } else {
       try {
         const {data, error} = await oauthClient.auth.getSession();
         if (error) throw error;
-        if (data.session) saveSession(data.session);
-        else clearSession();
+        if (data.session) {
+          saveSession(data.session);
+          sessionStorage.removeItem('servervista_oauth_pending');
+        } else {
+          clearSession();
+          if (pendingOAuth) setMessage('auth-message', 'Google returned without a session. Try again; if it repeats, send the message shown here.');
+          sessionStorage.removeItem('servervista_oauth_pending');
+        }
       } catch (error) {
         clearSession();
         setMessage('auth-message', error.message || 'Your sign-in expired. Please sign in again.');
+        sessionStorage.removeItem('servervista_oauth_pending');
       }
     }
   }
@@ -216,13 +229,20 @@ async function startSocialAuth(provider) {
   if (!oauthClient) { setMessage('auth-message', 'Social sign-in could not load. Refresh and try again.'); return; }
   const label = provider === 'google' ? 'Google' : 'GitHub';
   setMessage('auth-message', 'Opening ' + label + '…');
+  sessionStorage.setItem('servervista_oauth_pending', provider);
   try {
     const {error} = await oauthClient.auth.signInWithOAuth({
       provider,
       options: {redirectTo: location.origin + '/'}
     });
-    if (error) setMessage('auth-message', error.message || label + ' sign-in is unavailable.');
-  } catch (error) { setMessage('auth-message', error.message || label + ' sign-in failed.'); }
+    if (error) {
+      sessionStorage.removeItem('servervista_oauth_pending');
+      setMessage('auth-message', error.message || label + ' sign-in is unavailable.');
+    }
+  } catch (error) {
+    sessionStorage.removeItem('servervista_oauth_pending');
+    setMessage('auth-message', error.message || label + ' sign-in failed.');
+  }
 }
 byId('auth-google').addEventListener('click', () => startSocialAuth('google'));
 byId('auth-github').addEventListener('click', () => startSocialAuth('github'));
