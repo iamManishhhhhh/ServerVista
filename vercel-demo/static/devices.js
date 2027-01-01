@@ -455,7 +455,7 @@ async function loadDevices() {
     const data = await api('/api/account/devices');
     renderDevices(data.devices || []);
   } catch (error) {
-    if (error.message.includes('Sign in')) { clearSession(); showAccountState(); }
+    if (error.message.includes('Sign in expired')) { clearSession(); showAccountState(); }
     else setMessage('device-message', error.message);
   }
   })().finally(() => { deviceLoadPromise = null; });

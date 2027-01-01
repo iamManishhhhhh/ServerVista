@@ -46,13 +46,16 @@ def register_cloud_routes(app, connect_database):
             import jwt
 
             issuer = f"{base_url}/auth/v1"
-            if jwt_secret:
+            algorithm = jwt.get_unverified_header(token).get("alg")
+            if algorithm == "HS256" and jwt_secret:
                 claims = jwt.decode(token, jwt_secret, algorithms=["HS256"],
                                     audience="authenticated", issuer=issuer)
-            else:
+            elif algorithm in {"ES256", "ES384", "ES512", "RS256", "RS384", "RS512", "EdDSA"}:
                 key = jwks_client().get_signing_key_from_jwt(token).key
-                claims = jwt.decode(token, key, algorithms=["ES256", "RS256", "EdDSA"],
+                claims = jwt.decode(token, key, algorithms=[algorithm],
                                     audience="authenticated", issuer=issuer)
+            else:
+                return None
             subject = claims.get("sub")
             return str(uuid.UUID(subject)) if subject else None
         except Exception:
