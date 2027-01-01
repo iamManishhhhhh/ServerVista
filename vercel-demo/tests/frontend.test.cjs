@@ -139,6 +139,7 @@ test('account dashboard uses one connected computer without a picker or device l
   assert.match(html, /Connect this computer/);
   assert.doesNotMatch(html, /device-picker/);
   assert.doesNotMatch(html, /Connected devices/);
+  assert.ok(html.indexOf('id="device-connect-card"') < html.indexOf('class="metrics-grid"'));
 });
 
 test('PKCE OAuth callback exchanges its code and reveals the account dashboard', async () => {
