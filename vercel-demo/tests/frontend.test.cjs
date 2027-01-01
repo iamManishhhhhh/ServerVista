@@ -139,10 +139,12 @@ test('account charts map CPU, RAM, disk and network readings to the correct card
 
 test('account dashboard includes aggregate network readings and privacy disclosure', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'templates', 'devices.html'), 'utf8');
+  const devices = read('devices.js');
   assert.match(html, /Network Download/);
   assert.match(html, /Network Activity/);
   assert.match(html, /aggregate network counters only/);
   assert.match(html, /network-chart/);
+  assert.equal((devices.match(/--force-reinstall/g) || []).length, 2);
 });
 
 test('account dashboard uses one connected computer without a picker or device list', () => {

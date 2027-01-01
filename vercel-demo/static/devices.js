@@ -462,8 +462,8 @@ byId('device-form').addEventListener('submit', async event => {
 
 function setupText(os) {
   const url = location.origin;
-  if (os === 'windows') return `py -m venv .venv\nInvoke-WebRequest -Uri "${url}/downloads/servervista-agent.zip" -OutFile servervista-agent.zip\n.\\.venv\\Scripts\\python.exe -m pip install .\\servervista-agent.zip\n.\\.venv\\Scripts\\servervista-agent.exe --server-url "${url}"\nPaste the device token when prompted (input is hidden).`;
-  return `python3 -m venv .venv\ncurl -fsSL "${url}/downloads/servervista-agent.zip" -o servervista-agent.zip\n.venv/bin/python -m pip install ./servervista-agent.zip\n.venv/bin/servervista-agent --server-url "${url}"\nPaste the device token when prompted (input is hidden).`;
+  if (os === 'windows') return `py -m venv .venv\nInvoke-WebRequest -Uri "${url}/downloads/servervista-agent.zip" -OutFile servervista-agent.zip\n.\\.venv\\Scripts\\python.exe -m pip install --force-reinstall .\\servervista-agent.zip\n.\\.venv\\Scripts\\servervista-agent.exe --server-url "${url}"\nPaste the device token when prompted (input is hidden).`;
+  return `python3 -m venv .venv\ncurl -fsSL "${url}/downloads/servervista-agent.zip" -o servervista-agent.zip\n.venv/bin/python -m pip install --force-reinstall ./servervista-agent.zip\n.venv/bin/servervista-agent --server-url "${url}"\nPaste the device token when prompted (input is hidden).`;
 }
 
 function showSetup(os) { byId('agent-setup').textContent = setupText(os); }
